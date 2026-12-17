@@ -1,155 +1,1055 @@
-# import os
-# from dotenv import load_dotenv
-# load_dotenv()
-# from langchain.agents import create_agent
-# from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
-# from tavily import TavilyClient
-# from langchain.tools import tool
-# from app.schemas.niche_schema import NicheAnalysis
-# from app.agents.analysis_agents.audience import audience_analyser
-# from app.utils.llm import llm
+# # # import os
+# # # from dotenv import load_dotenv
+# # # load_dotenv()
+# # # from langchain.agents import create_agent
+# # # from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
+# # # from tavily import TavilyClient
+# # # from langchain.tools import tool
+# # # from app.schemas.niche_schema import NicheAnalysis
+# # # from app.agents.analysis_agents.audience import audience_analyser
+# # # from app.utils.llm import llm
 
-# tavily = TavilyClient(
-#     api_key =os.getenv("TAVILY_API_KEY") 
+# # # tavily = TavilyClient(
+# # #     api_key =os.getenv("TAVILY_API_KEY") 
+# # # )
+
+# # # @tool
+# # # def niche_search(query:str)->dict:
+# # #     """
+# # #     Search the web for business niche information,
+# # #     industry trends, market opportunities, and business models.
+# # #     """
+# # #     return tavily.search(
+# # #         query = query,
+# # #         search_depth = "advanced", #  controls the depth of Tavily's search. search the in-depth for most relevant results . 
+# # #         max_results=5
+# # #     )
+
+# # # agent = create_agent(
+# # #     model = llm ,
+# # #     tools = [niche_search],
+# # #     system_prompt = NICHE_SYSTEM_PROMPT 
+# # # )
+
+# # # # with_structured_output() : this method converted the output with predefined schema (pydantic class)
+# # # structured_llm = llm.with_structured_output(NicheAnalysis)
+# # # print("Enter business information : ")
+
+# # # user_lines =[]
+# # # while True :
+# # #     line =input()
+# # #     if line.strip().upper()=="END":
+# # #         break
+# # #     user_lines.append(line)
+
+# # # user_input = "\n".join(user_lines)
+
+# # # response = agent.invoke({
+# # #     "messages" :[{"role":"user", "content":user_input}]
+# # # })
+# # # response_content =response["messages"][-1].content
+# # # structured_response = structured_llm.invoke([
+# # #     {
+# # #         "role": "system",
+# # #         "content": """
+# # #         Convert the business niche research into the provided
+# # #         structured schema.
+
+# # #         Preserve the research findings.
+# # #         Do not invent statistics, facts or sources.
+# # #         Use null for unavailable optional information.
+# # #         Keep lists organized and concise.
+# # #         """
+# # #     },
+# # #     {
+# # #         "role": "user",
+# # #         "content": f"""
+# # #         Original business information:
+# # #         {user_input}
+
+# # #         Research report:
+# # #         {response_content}
+# # #         """
+# # #     }
+# # # ])
+# # # audience_response = audience_analyser(structured_response)
+# # # print(structured_response.model_dump_json(indent=2))
+# # # print(audience_response.model_dump_json(indent=2))import asyncio
+
+
+# # import os
+# # from dotenv import load_dotenv
+# # from tavily import TavilyClient
+# # from langchain.tools import tool
+# # from langchain.agents import create_agent
+# # from app.utils.llm import fast_llm
+# # from app.schemas.niche_schema import NicheAnalysis
+# # from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
+
+# # load_dotenv()
+
+# # tavily = TavilyClient(
+# #     api_key=os.environ["TAVILY_API_KEY"]
+# # )
+
+
+# # @tool
+# # def niche_search(query: str) -> dict:
+# #     """Search for business niche information, industry trends,
+# #     market opportunities, and business models."""
+
+# #     return tavily.search(
+# #         query=query,
+# #         search_depth="advanced",
+# #         max_results=5
+# #     )
+
+
+# # niche_research_agent = create_agent(
+# #     model=fast_llm,
+# #     tools=[niche_search],
+# #     system_prompt=NICHE_SYSTEM_PROMPT
+# # )
+
+# # niche_structured_llm = fast_llm.with_structured_output(
+# #     NicheAnalysis,
+# #     method="json_mode",
+# #     include_raw=True
+# # )
+
+
+# # async def niche_analyzer(business_information: str ,revision_feedback: str | None = None,):
+
+# #     # Stage 1: Research using Tavily
+# #     research_result = await niche_research_agent.ainvoke({
+# #         "messages": [
+# #             {
+# #                 "role": "user",
+# #                 "content": business_information
+# #             }
+# #         ]
+# #     })
+
+# #     research_content = research_result["messages"][-1].content
+
+# #     # Stage 2: Convert research into Pydantic output
+# #     # structured_response = await niche_structured_llm.ainvoke([
+# #     #     {
+# #     #         "role": "system",
+# #     #         "content": """
+# #     #         Convert the business niche research into the
+# #     #         NicheAnalysis schema.
+
+# #     #         Preserve research findings.
+# #     #         Do not invent statistics, facts or sources.
+# #     #         Use null for unavailable optional information.
+# #     #         """
+# #     #     },
+# #     #     {
+# #     #         "role": "user",
+# #     #         "content": f"""
+# #     #         Original business information:
+# #     #         {business_information}
+
+# #     #         Research report:
+# #     #         {research_content}
+
+# #     #         Human feedback for revision:
+# #     #         {revision_feedback or "No revision requested. Perform the initial analysis."}
+
+# #     #         If feedback is provided, revise your previous analysis
+# #     #         according to it. Preserve correct findings and do not
+# #     #         invent unsupported information.
+
+# #     #         """
+# #     #     }
+# #     # ])
+# #     # return structured_response["parsed"]
+
+# #     structured_response = await niche_structured_llm.ainvoke([
+# #     {
+# #         "role": "system",
+# #         "content": """
+# #         Convert the business niche research into the
+# #         NicheAnalysis schema.
+
+# #         Preserve research findings.
+# #         Do not invent statistics, facts or sources.
+# #         Use null for unavailable optional information.
+# #         """
+# #     },
+# #     {
+# #         "role": "user",
+# #         "content": f"""
+# #         Original business information:
+# #         {business_information}
+
+# #         Research report:
+# #         {research_content}
+
+# #         Human feedback:
+# #         {revision_feedback or "No revision requested."}
+# #         """
+# #     }
+# #     ])
+
+# # # Debugging
+# #     print("\n========== STRUCTURED OUTPUT DEBUG ==========")
+
+# #     print("\nRAW RESPONSE:")
+# #     print(structured_response["raw"])
+
+# #     print("\nPARSED RESPONSE:")
+# #     print(structured_response["parsed"])
+
+# #     print("\nPARSING ERROR:")
+# #     print(structured_response["parsing_error"])
+
+# #     if structured_response["parsing_error"] is not None:
+# #       raise structured_response["parsing_error"]
+
+# #     return structured_response["parsed"]
+
+
+
+
+# # import os
+# # import asyncio
+# # import json
+# # from dotenv import load_dotenv
+# # from tavily import TavilyClient
+
+# # from langchain.tools import tool
+# # from langchain.agents import create_agent
+
+# # from app.utils.llm import fast_llm
+# # from app.schemas.niche_schema import NicheAnalysis
+# # from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
+
+
+# # load_dotenv()
+
+
+# # # ==========================================
+# # # 1. Tavily Search Client
+# # # ==========================================
+
+# # tavily = TavilyClient(
+# #     api_key=os.environ["TAVILY_API_KEY"]
+# # )
+
+
+# # # ==========================================
+# # # 2. Niche Research Tool
+# # # ==========================================
+
+# # @tool
+# # def niche_search(query: str) -> dict:
+# #     """Search for business niche information, industry trends,
+# #     market opportunities, and business models."""
+
+# #     return tavily.search(
+# #         query=query,
+# #         search_depth="advanced",
+# #         max_results=5
+# #     )
+
+
+# # # ==========================================
+# # # 3. Niche Research Agent
+# # # ==========================================
+
+# # niche_research_agent = create_agent(
+# #     model=fast_llm,
+# #     tools=[niche_search],
+# #     system_prompt=NICHE_SYSTEM_PROMPT
+# # )
+
+
+# # # ==========================================
+# # # 4. Structured Output LLM
+# # # ==========================================
+
+# # niche_structured_llm = fast_llm.with_structured_output(
+# #     NicheAnalysis,
+# #     method="json_mode",
+# #     include_raw=True
+# # )
+
+
+# # # ==========================================
+# # # 5. Niche Analyzer
+# # # ==========================================
+
+# # async def niche_analyzer(
+# #     business_information: str,
+# #     revision_feedback: str | None = None
+# # ):
+
+# #     # --------------------------------------
+# #     # Stage 1: Research using Tavily
+# #     # --------------------------------------
+
+# #     research_result = await niche_research_agent.ainvoke({
+# #         "messages": [
+# #             {
+# #                 "role": "user",
+# #                 "content": business_information
+# #             }
+# #         ]
+# #     })
+
+# #     research_content = research_result["messages"][-1].content
+
+
+# #     # --------------------------------------
+# #     # Stage 2: Generate Structured Analysis
+# #     # --------------------------------------
+
+# #     structured_response = await niche_structured_llm.ainvoke([
+# #         {
+# #             "role": "system",
+# #             "content": """
+# #             You are a business niche analysis specialist.
+
+# #             Your task is to convert the provided business information
+# #             and research findings into a complete NicheAnalysis object.
+
+# #             Follow these rules:
+
+# #             1. Generate exactly one valid JSON object.
+# #             2. Follow every field and nested structure in the
+# #                NicheAnalysis schema.
+# #             3. Include every required field.
+# #             4. Do not return JSON Schema definitions.
+# #             5. Do not return Markdown or explanations outside JSON.
+# #             6. Preserve relevant findings from the research.
+# #             7. Never invent statistics, market figures, or sources.
+# #             8. Use null for unavailable optional information.
+# #             9. Use empty lists when no reliable list information
+# #                is available.
+# #             10. Keep recommendations relevant to the given business.
+
+# #             If human revision feedback is provided:
+
+# #             - Apply the requested changes.
+# #             - Preserve findings that are still correct.
+# #             - Do not unnecessarily rewrite unrelated sections.
+# #             - Do not introduce unsupported information.
+# #             """
+# #         },
+# #         {
+# #             "role": "user",
+# #             "content": f"""
+# #             BUSINESS INFORMATION:
+
+# #             {business_information}
+
+
+# #             TAVILY RESEARCH FINDINGS:
+
+# #             {research_content}
+
+
+# #             HUMAN REVISION FEEDBACK:
+
+# #             {revision_feedback or "No revision requested. Perform the initial analysis."}
+
+
+# #             Generate the complete NicheAnalysis structured output.
+# #             """
+# #         }
+# #     ])
+
+
+# #     # --------------------------------------
+# #     # Stage 3: Debugging
+# #     # --------------------------------------
+
+# #     print("\n========== NICHE STRUCTURED OUTPUT DEBUG ==========")
+
+# #     print("\nRAW RESPONSE:")
+# #     print(structured_response["raw"])
+
+# #     print("\nPARSED RESPONSE:")
+# #     print(structured_response["parsed"])
+
+# #     print("\nPARSING ERROR:")
+# #     print(structured_response["parsing_error"])
+
+
+# #     # --------------------------------------
+# #     # Stage 4: Validation
+# #     # --------------------------------------
+
+# #     if structured_response["parsing_error"] is not None:
+# #         raise structured_response["parsing_error"]
+
+# #     parsed_result = structured_response["parsed"]
+
+# #     if not isinstance(parsed_result, NicheAnalysis):
+# #         raise ValueError(
+# #             "Niche Analysis did not return a valid NicheAnalysis object."
+# #         )
+
+# #     return parsed_result
+
+
+# # # ==========================================
+# # # 6. Standalone Testing
+# # # ==========================================
+
+# # async def main():
+
+# #     business_information = """
+# #     Business Name: Rupa Bangles
+
+# #     Business Niche: Fashion Jewelry & Traditional Bangles
+
+# #     Business Location: Dhaka, Bangladesh
+
+# #     Business Description:
+# #     Rupa Bangles sells traditional, handmade, and modern
+# #     fashionable bangles for women.
+
+# #     Business Goals:
+# #     Build brand awareness, attract local customers,
+# #     and increase online sales.
+# #     """
+
+# #     result = await niche_analyzer(
+# #         business_information=business_information
+# #     )
+
+# #     print("\n========== NICHE ANALYSIS RESULT ==========\n")
+
+# #     print("Result type:", type(result))
+
+# #     print(result.model_dump_json(indent=2))
+
+
+# # if __name__ == "__main__":
+# #     asyncio.run(main())
+
+
+
+
+# import os
+# import json
+
+# from dotenv import load_dotenv
+# from tavily import TavilyClient
+
+# from langchain.tools import tool
+# from langchain.agents import create_agent
+
+# from app.utils.llm import fast_llm
+# from app.schemas.niche_schema import NicheAnalysis
+# from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
+
+
+# load_dotenv()
+
+
+# # ==========================================
+# # 1. TAVILY SEARCH TOOL
+# # ==========================================
+
+# tavily_client = TavilyClient(
+#     api_key=os.getenv("TAVILY_API_KEY")
 # )
+
 
 # @tool
-# def niche_search(query:str)->dict:
+# def niche_search(query: str) -> str:
 #     """
-#     Search the web for business niche information,
-#     industry trends, market opportunities, and business models.
+#     Search the web for business niche, industry,
+#     market trends, products, and business opportunities.
 #     """
-#     return tavily.search(
-#         query = query,
-#         search_depth = "advanced", #  controls the depth of Tavily's search. search the in-depth for most relevant results . 
-#         max_results=5
+
+#     response = tavily_client.search(
+#         query=query,
+#         search_depth="advanced",
+#         max_results=5,
 #     )
 
-# agent = create_agent(
-#     model = llm ,
-#     tools = [niche_search],
-#     system_prompt = NICHE_SYSTEM_PROMPT 
+#     return json.dumps(
+#         response.get("results", []),
+#         indent=2,
+#         ensure_ascii=False,
+#     )
+
+
+# # ==========================================
+# # 2. NICHE RESEARCH AGENT
+# # ==========================================
+
+# niche_research_agent = create_agent(
+#     model=fast_llm,
+#     tools=[niche_search],
+#     system_prompt=NICHE_SYSTEM_PROMPT,
 # )
 
-# # with_structured_output() : this method converted the output with predefined schema (pydantic class)
-# structured_llm = llm.with_structured_output(NicheAnalysis)
-# print("Enter business information : ")
 
-# user_lines =[]
-# while True :
-#     line =input()
-#     if line.strip().upper()=="END":
-#         break
-#     user_lines.append(line)
+# # ==========================================
+# # 3. STRUCTURED OUTPUT LLM
+# # ==========================================
 
-# user_input = "\n".join(user_lines)
+# niche_structured_llm = fast_llm.with_structured_output(
+#     NicheAnalysis,
+#     method="json_mode",
+#     include_raw=True,
+# )
 
-# response = agent.invoke({
-#     "messages" :[{"role":"user", "content":user_input}]
-# })
-# response_content =response["messages"][-1].content
-# structured_response = structured_llm.invoke([
-#     {
-#         "role": "system",
-#         "content": """
-#         Convert the business niche research into the provided
-#         structured schema.
 
-#         Preserve the research findings.
-#         Do not invent statistics, facts or sources.
-#         Use null for unavailable optional information.
-#         Keep lists organized and concise.
-#         """
-#     },
-#     {
-#         "role": "user",
-#         "content": f"""
-#         Original business information:
-#         {user_input}
+# # ==========================================
+# # 4. NICHE ANALYZER
+# # ==========================================
 
-#         Research report:
-#         {response_content}
-#         """
-#     }
-# ])
-# audience_response = audience_analyser(structured_response)
-# print(structured_response.model_dump_json(indent=2))
-# print(audience_response.model_dump_json(indent=2))
+# async def niche_analyzer(
+#     business_information: str,
+#     revision_feedback: str | None = None,
+# ) -> NicheAnalysis:
 
+#     # --------------------------------------
+#     # STAGE 1: RESEARCH
+#     # --------------------------------------
+
+#     print("\nStarting Niche Research...")
+
+#     research_prompt = f"""
+#     Analyze the following business information.
+
+#     BUSINESS INFORMATION:
+#     {business_information}
+
+#     Research the following areas:
+
+#     1. Business industry and sub-industry.
+#     2. Industry characteristics.
+#     3. Current market trends.
+#     4. Common products and services.
+#     5. Primary and secondary revenue streams.
+#     6. Market positioning.
+#     7. Potential unique selling opportunities.
+#     8. Business opportunities and challenges.
+#     9. Recommended website type and functionalities.
+
+#     Use the niche_search tool to gather relevant information.
+
+#     Provide factual research findings in clear text.
+#     Do not generate JSON or a Pydantic schema.
+#     Do not invent market statistics or unsupported facts.
+#     """
+
+#     research_result = await niche_research_agent.ainvoke(
+#         {
+#             "messages": [
+#                 {
+#                     "role": "user",
+#                     "content": research_prompt,
+#                 }
+#             ]
+#         }
+#     )
+
+#     research_content = research_result["messages"][-1].content
+
+#     print("\nNiche Research Completed.")
+
+#     # --------------------------------------
+#     # STAGE 2: STRUCTURED OUTPUT
+#     # --------------------------------------
+
+#     print("\nGenerating Structured Niche Analysis...")
+
+#     # Get the exact JSON schema from your Pydantic model.
+#     schema_definition = json.dumps(
+#         NicheAnalysis.model_json_schema(),
+#         indent=2,
+#         ensure_ascii=False,
+#     )
+
+#     structured_system_prompt = f"""
+#     You are a professional business niche analysis specialist.
+
+#     Your task is to convert the provided business information
+#     and research findings into a complete NicheAnalysis object.
+
+#     STRICT OUTPUT REQUIREMENTS:
+
+#     1. Follow the provided Pydantic schema exactly.
+#     2. Use the exact field names from the schema.
+#     3. Preserve all snake_case field names.
+#     4. Do not convert field names into camelCase.
+#     5. Do not rename any fields.
+#     6. Include every required field.
+#     7. Do not omit nested objects or required lists.
+#     8. Do not add fields that are not in the schema.
+#     9. Return one valid JSON object.
+#     10. Do not include Markdown or explanations outside JSON.
+#     11. Do not invent unsupported facts or statistics.
+
+#     FIELD-SPECIFIC REQUIREMENTS:
+
+#     - business_overview must contain the complete business information.
+#     - industry_info must contain industry and sub-industry details.
+#     - business_model must identify revenue streams and cost structure.
+#     - products_and_services must contain relevant products or services.
+#     - market_positioning must describe the business's market position.
+#     - usp_opportunities must identify potential unique selling points.
+#     - website_recommendation must recommend a suitable website.
+#     - research_sources must contain available research source details.
+#     - assumptions_and_missing_information must identify uncertain
+#       or unavailable information.
+#     - next_steps_for_agents must provide a dictionary where each key
+#       is a downstream agent name and each value is a list of tasks
+#       or useful instructions for that agent.
+
+#     If information is unavailable, state reasonable assumptions
+#     rather than inventing specific facts.
+
+#     IMPORTANT:
+#     The following Pydantic schema is the exact output contract.
+#     Follow its field names and nested structure.
+
+#     PYDANTIC SCHEMA:
+
+#     {schema_definition}
+#     """
+
+#     structured_user_prompt = f"""
+#     BUSINESS INFORMATION:
+
+#     {business_information}
+
+#     RESEARCH FINDINGS:
+
+#     {research_content}
+
+#     HUMAN REVISION FEEDBACK:
+
+#     {revision_feedback or "No revision requested. Perform the initial analysis."}
+
+#     Generate the complete NicheAnalysis object.
+
+#     Follow the exact Pydantic schema provided in the system prompt.
+#     Apply the human revision feedback if it is provided.
+#     """
+
+#     structured_response = await niche_structured_llm.ainvoke(
+#         [
+#             {
+#                 "role": "system",
+#                 "content": structured_system_prompt,
+#             },
+#             {
+#                 "role": "user",
+#                 "content": structured_user_prompt,
+#             },
+#         ]
+#     )
+
+#     # --------------------------------------
+#     # STAGE 3: DEBUGGING AND VALIDATION
+#     # --------------------------------------
+
+#     print("\n========== NICHE STRUCTURED OUTPUT DEBUG ==========")
+
+#     print("\nRAW RESPONSE:")
+#     print(structured_response["raw"])
+
+#     print("\nPARSED RESPONSE:")
+#     print(structured_response["parsed"])
+
+#     print("\nPARSING ERROR:")
+#     print(structured_response["parsing_error"])
+
+#     if structured_response["parsing_error"] is not None:
+#         raise structured_response["parsing_error"]
+
+#     parsed_result = structured_response["parsed"]
+
+#     if not isinstance(parsed_result, NicheAnalysis):
+#         raise ValueError(
+#             "Niche Analysis did not return a valid NicheAnalysis object."
+#         )
+
+#     print("\nNiche Analysis Successfully Generated!")
+
+#     return parsed_result
+
+
+# # ==========================================
+# # 5. STANDALONE TEST
+# # ==========================================
+
+# async def main():
+
+#     business_information = """
+#     Business Name: Rupa Bangles
+
+#     Business Niche: Fashion Jewelry & Traditional Bangles
+
+#     Business Location: Dhaka, Bangladesh
+
+#     Business Description:
+#     Rupa Bangles sells traditional, handmade, and modern
+#     fashionable bangles for women.
+
+#     Business Goals:
+#     Build brand awareness, attract local customers,
+#     and increase online sales.
+#     """
+
+#     result = await niche_analyzer(
+#         business_information=business_information,
+#     )
+
+#     print("\n========== FINAL NICHE ANALYSIS ==========")
+
+#     print(result.model_dump_json(indent=2))
+
+#     print("\nResult type:", type(result))
+
+
+# if __name__ == "__main__":
+#     import asyncio
+
+#     asyncio.run(main())
+
+
+
+import asyncio
+import json
 import os
+
 from dotenv import load_dotenv
 from tavily import TavilyClient
-from langchain.tools import tool
+
 from langchain.agents import create_agent
-from app.utils.llm import llm
+from langchain.tools import tool
+
+from app.utils.llm import fast_llm
 from app.schemas.niche_schema import NicheAnalysis
 from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
 
+
 load_dotenv()
 
-tavily = TavilyClient(
-    api_key=os.environ["TAVILY_API_KEY"]
+
+# --------------------------------------------------
+# 1. TAVILY CLIENT
+# --------------------------------------------------
+
+tavily_client = TavilyClient(
+    api_key=os.getenv("TAVILY_API_KEY")
 )
 
+
+# --------------------------------------------------
+# 2. TAVILY SEARCH TOOL
+# --------------------------------------------------
 
 @tool
-def niche_search(query: str) -> dict:
-    """Search for business niche information, industry trends,
-    market opportunities, and business models."""
+def niche_search(query: str) -> str:
+    """
+    Search the web for industry, market, business,
+    product, and niche-related information.
+    """
 
-    return tavily.search(
-        query=query,
-        search_depth="advanced",
-        max_results=5
-    )
+    try:
+        response = tavily_client.search(
+            query=query,
+            search_depth="advanced",
+            max_results=5,
+        )
 
+        results = response.get("results", [])
+
+        if not results:
+            return "No relevant search results were found."
+
+        formatted_results = []
+
+        for result in results:
+            formatted_results.append(
+                f"""
+                Title: {result.get("title", "N/A")}
+                URL: {result.get("url", "N/A")}
+                Content: {result.get("content", "N/A")}
+                """
+            )
+
+        return "\n".join(formatted_results)
+
+    except Exception as e:
+        return f"Tavily search failed: {str(e)}"
+
+
+# --------------------------------------------------
+# 3. NICHE RESEARCH AGENT
+# --------------------------------------------------
 
 niche_research_agent = create_agent(
-    model=llm,
+    model=fast_llm,
     tools=[niche_search],
-    system_prompt=NICHE_SYSTEM_PROMPT
+    system_prompt=NICHE_SYSTEM_PROMPT,
 )
 
-niche_structured_llm = llm.with_structured_output(NicheAnalysis)
+
+# --------------------------------------------------
+# 4. STRUCTURED OUTPUT LLM
+# --------------------------------------------------
+
+niche_structured_llm = fast_llm.with_structured_output(
+    NicheAnalysis,
+    method="json_mode",
+    include_raw=True,
+)
 
 
-async def niche_analyzer(business_information: str):
+# --------------------------------------------------
+# 5. STRUCTURED OUTPUT PROMPTS
+# --------------------------------------------------
 
-    # Stage 1: Research using Tavily
-    research_result = await niche_research_agent.ainvoke({
-        "messages": [
-            {
-                "role": "user",
-                "content": business_information
-            }
-        ]
-    })
+NICHE_STRUCTURED_SYSTEM_PROMPT = f"""
+You are an expert business and market research analyst.
 
-    research_content = research_result["messages"][-1].content
+Your task is to convert the provided niche research into
+a complete and accurate NicheAnalysis object.
 
-    # Stage 2: Convert research into Pydantic output
-    structured_response = await niche_structured_llm.ainvoke([
+Follow the Pydantic schema exactly.
+
+PYDANTIC SCHEMA:
+
+{json.dumps(NicheAnalysis.model_json_schema(), indent=2)}
+
+IMPORTANT RULES:
+
+1. Return exactly ONE valid JSON object.
+2. Do not return a JSON array.
+3. Use the exact field names from the schema.
+4. Do not add additional fields.
+5. Include every required field.
+6. Follow the expected data types.
+7. Use lists for list fields.
+8. Use dictionaries for dictionary fields.
+9. Use null for optional values when information is unavailable.
+10. Do not invent research sources, URLs, statistics, or market facts.
+11. Clearly identify assumptions and missing information.
+12. Keep all field names in snake_case.
+13. Do not include Markdown code fences.
+14. Do not include explanations outside the JSON object.
+
+The response must be valid JSON.
+"""
+
+
+# --------------------------------------------------
+# 6. STRUCTURED OUTPUT HELPER
+# --------------------------------------------------
+
+async def generate_structured_niche_analysis(
+    research_content: str,
+) -> NicheAnalysis:
+
+    structured_messages = [
         {
             "role": "system",
-            "content": """
-            Convert the business niche research into the
-            NicheAnalysis schema.
-
-            Preserve research findings.
-            Do not invent statistics, facts or sources.
-            Use null for unavailable optional information.
-            """
+            "content": NICHE_STRUCTURED_SYSTEM_PROMPT,
         },
         {
             "role": "user",
             "content": f"""
-            Original business information:
-            {business_information}
+            Convert the following business research into
+            the required NicheAnalysis JSON object.
 
-            Research report:
+            BUSINESS RESEARCH:
+
             {research_content}
-            """
-        }
-    ])
+            """,
+        },
+    ]
 
-    return structured_response
+    # First structured output attempt
+    structured_response = await niche_structured_llm.ainvoke(
+        structured_messages
+    )
+
+    print("\n========== NICHE STRUCTURED OUTPUT DEBUG ==========")
+
+    print("\nRAW RESPONSE:")
+    print(structured_response["raw"])
+
+    print("\nPARSED RESPONSE:")
+    print(structured_response["parsed"])
+
+    print("\nPARSING ERROR:")
+    print(structured_response["parsing_error"])
+
+    # --------------------------------------------------
+    #  Retry if structured output parsing fails
+    # --------------------------------------------------
+
+    if structured_response["parsing_error"] is not None:
+
+        print("\nStructured output failed. Retrying...")
+
+        retry_messages = structured_messages + [
+            {
+                "role": "assistant",
+                "content": structured_response["raw"].content,
+            },
+            {
+                "role": "user",
+                "content": """
+                Your previous response was invalid.
+
+                Correct the output and return exactly ONE
+                valid JSON object.
+
+                IMPORTANT:
+                - Start with { and end with }.
+                - Do not return a JSON array.
+                - Do not put field names and colons in
+                  separate values.
+                - Follow the provided Pydantic schema.
+                - Include all required fields.
+                - Do not include explanations or Markdown.
+                - Return valid JSON only.
+                """,
+            },
+        ]
+
+        structured_response = await niche_structured_llm.ainvoke(
+            retry_messages
+        )
+
+        print("\n========== NICHE RETRY DEBUG ==========")
+
+        print("\nRETRY RAW RESPONSE:")
+        print(structured_response["raw"])
+
+        print("\nRETRY PARSED RESPONSE:")
+        print(structured_response["parsed"])
+
+        print("\nRETRY PARSING ERROR:")
+        print(structured_response["parsing_error"])
+
+    # --------------------------------------------------
+    #  Final validation
+    # --------------------------------------------------
+
+    if structured_response["parsing_error"] is not None:
+        raise structured_response["parsing_error"]
+
+    parsed_result = structured_response["parsed"]
+
+    if not isinstance(parsed_result, NicheAnalysis):
+        raise ValueError(
+            "Niche Analysis did not return a valid "
+            "NicheAnalysis object."
+        )
+
+    return parsed_result
+
+
+# --------------------------------------------------
+# 7. MAIN NICHE ANALYZER
+# --------------------------------------------------
+
+async def niche_analyzer(
+    business_information: str,
+    revision_feedback: str | None = None,
+) -> NicheAnalysis:
+
+    print("\nStarting Niche Research...")
+
+    research_prompt = f"""
+    Research the following business and its industry.
+
+    BUSINESS INFORMATION:
+
+    {business_information}
+
+    """
+
+    if revision_feedback:
+        research_prompt += f"""
+        HUMAN REVIEW FEEDBACK:
+
+        {revision_feedback}
+
+        Consider this feedback carefully when conducting
+        the research and preparing the findings.
+        """
+
+    # Stage 1: Research using Tavily
+    research_result = await niche_research_agent.ainvoke(
+        {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": research_prompt,
+                }
+            ]
+        }
+    )
+
+    research_content = research_result["messages"][-1].content
+
+    if not research_content:
+        raise ValueError(
+            "Niche research agent returned empty research."
+        )
+
+    print("\nNiche Research Completed.")
+
+    # Stage 2: Generate structured Pydantic output
+    print("\nGenerating Structured Niche Analysis...")
+
+    niche_result = await generate_structured_niche_analysis(
+        research_content=research_content
+    )
+
+    print("\nNiche Analysis Successfully Generated!")
+
+    return niche_result
+
+
+# --------------------------------------------------
+# 8. STANDALONE TEST
+# --------------------------------------------------
+
+async def main():
+
+    business_information = """
+    Business Name: Rupa Bangles
+
+    Business Niche: Fashion Accessories and Bangles
+
+    Business Location: Dhaka, Bangladesh
+
+    Business Description:
+    Rupa Bangles sells fashionable and traditional bangles
+    for women, including stylish and affordable collections.
+
+    Business Goal:
+    Build brand awareness, attract customers, and increase
+    online sales through a professional business website.
+    """
+
+    result = await niche_analyzer(
+        business_information=business_information
+    )
+
+    print("\n========== FINAL NICHE ANALYSIS ==========")
+
+    print(result.model_dump_json(indent=2))
+
+    print("\nResult type:", type(result))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -4,7 +4,7 @@ load_dotenv()
 from tavily import TavilyClient
 from langchain.tools import tool
 from langchain.agents import create_agent
-from app.utils.llm import llm
+from app.utils.llm import fast_llm
 from app.schemas.seo_schema import SEOAnalysisReport
 from app.system_prompts.SEO_prompt import SEO_SYSTEM_PROMPT
 
@@ -38,16 +38,17 @@ def seo_search(query: str) -> dict:
     }
 
 seo_research_agent = create_agent(
-    model=llm,
+    model=fast_llm,
     tools=[seo_search],
     system_prompt=SEO_SYSTEM_PROMPT
 )
 
-seo_structured_llm = llm.with_structured_output(
-    SEOAnalysisReport
+seo_structured_llm = fast_llm.with_structured_output(
+    SEOAnalysisReport,
+    method="json_schema",   
 )
 
-async def seo_analyzer(niche_analysis):
+async def seo_analyzer(niche_analysis , revision_feedback: str | None = None,):
 
     niche_data = niche_analysis.model_dump_json(indent=2)
 
@@ -108,6 +109,13 @@ async def seo_analyzer(niche_analysis):
 
             SEO RESEARCH:
             {research_content}
+
+            Human feedback for revision:
+            {revision_feedback or "No revision requested. Perform the initial analysis."}
+
+            If feedback is provided, revise your previous analysis
+            according to it. Preserve correct findings and do not
+            invent unsupported information.
             """
         }
     ])
