@@ -90,13 +90,9 @@ class CompetitorAnalysisReport(BaseModel):
     business_niche: str
     business_location: str
 
-    direct_competitors: list[CompetitorAnalysis] = Field(
-        default_factory=list
-    )
+    direct_competitors: list[CompetitorAnalysis] = Field(default_factory=list,max_length=5,description="At most 5 competitors")
 
-    indirect_competitors: list[CompetitorAnalysis] = Field(
-        default_factory=list
-    )
+    indirect_competitors: list[CompetitorAnalysis] = Field(default_factory=list, max_length=5,description="At most 2 competitors")
 
     market_gaps: list[MarketGapAnalysis] = Field(
         default_factory=list
