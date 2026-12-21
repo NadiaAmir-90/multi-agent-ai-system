@@ -87,184 +87,982 @@
 
 #  for the human in the loop :
 
-import asyncio
+
+
+from typing import Any
 
 from langgraph.graph import StateGraph, START, END
+from langgraph.types import Send, interrupt
+
 from app.database.connection import create_checkpointer
-from langgraph.types import interrupt
+from app.database.agent_result_repository import (
+    agent_result_repository,
+    create_input_hash,
+)
 
 from app.workflows.state import WebsiteBuilderState
 
+# Analysis agents
 from app.agents.analysis_agents.niche import niche_analyzer
-from app.agents.analysis_agents.audience import audience_analyser
+from app.agents.analysis_agents.audience import audience_analyzer
 from app.agents.analysis_agents.competitor import competitor_analyzer
 from app.agents.analysis_agents.seo import seo_analyzer
 
+# Execution agents
 from app.agents.execution_agents.brand import brand_guidelines_agent
 from app.agents.execution_agents.wireframe import wireframe_agent
-# Convert Pydantic models into JSON-compatible dictionaries.
-def serialize_result(result):
+
+# Pydantic schemas
+from app.schemas.niche_schema import NicheAnalysis
+from app.schemas.audience_schema import AudienceAnalysis
+from app.schemas.competitor_schema import CompetitorAnalysisReport
+from app.schemas.seo_schema import SEOAnalysisReport
+from app.schemas.brand_schema import BrandGuidelines
+from app.schemas.wireframe_schema import WireframeOutput
+
+
+# =====================================================
+# CONFIGURATION
+# =====================================================
+
+WORKERS = [
+    "audience",
+    "seo",
+    "competitor",
+]
+
+MAX_RETRIES = 2
+
+
+# These are cache-version identifiers.
+# Update them when you change an agent's model configuration,
+# system prompt, or output schema.
+
+AGENT_CACHE_CONFIG = {
+    "niche": {
+        "prompt_version": "niche-v1",
+        "schema_version": "niche-schema-v1",
+        "model_name": "niche-model-config-v1",
+    },
+
+    "audience": {
+        "prompt_version": "audience-v1",
+        "schema_version": "audience-schema-v1",
+        "model_name": "audience-model-config-v1",
+    },
+
+    "seo": {
+        "prompt_version": "seo-v1",
+        "schema_version": "seo-schema-v1",
+        "model_name": "seo-model-config-v1",
+    },
+
+    "competitor": {
+        "prompt_version": "competitor-v1",
+        "schema_version": "competitor-schema-v1",
+        "model_name": "competitor-model-config-v1",
+    },
+
+    "brand": {
+        "prompt_version": "brand-v1",
+        "schema_version": "brand-schema-v1",
+        "model_name": "brand-model-config-v1",
+    },
+
+    "wireframe": {
+        "prompt_version": "wireframe-v1",
+        "schema_version": "wireframe-schema-v1",
+        "model_name": "wireframe-model-config-v1",
+    },
+}
+
+
+RESULT_MODELS = {
+    "audience": AudienceAnalysis,
+    "seo": SEOAnalysisReport,
+    "competitor": CompetitorAnalysisReport,
+}
+
+
+# =====================================================
+# COMMON HELPERS
+# =====================================================
+
+def serialize_result(result: Any):
+    """Convert Pydantic models into JSON-compatible dictionaries."""
+
     if hasattr(result, "model_dump"):
         return result.model_dump(mode="json")
+
     return result
 
-# NODE 1: Run all analysis agents.
+
+def generate_agent_input_hash(
+    agent_name: str,
+    input_data: dict,
+) -> str:
+    """Generate a cache fingerprint for an agent's inputs."""
+
+    cache_config = AGENT_CACHE_CONFIG[agent_name]
+
+    return create_input_hash(
+        input_data,
+        prompt_version=cache_config["prompt_version"],
+        schema_version=cache_config["schema_version"],
+        model_name=cache_config["model_name"],
+    )
+
+
+async def get_cached_agent_result(
+    business_id: str,
+    agent_name: str,
+    input_data: dict,
+    result_model,
+):
+    """
+    Retrieve and validate a cached agent result.
+
+    Returns:
+        (result, input_hash, cache_hit)
+    """
+
+    input_hash = generate_agent_input_hash(
+        agent_name=agent_name,
+        input_data=input_data,
+    )
+
+    cached = await agent_result_repository.get_result(
+        business_id=business_id,
+        agent_name=agent_name,
+        input_hash=input_hash,
+    )
+
+    if cached is None:
+
+        print(f"[CACHE MISS] {agent_name}")
+
+        return None, input_hash, False
+
+    try:
+
+        result = result_model.model_validate(
+            cached["output"]
+        )
+
+        print(f"[CACHE HIT] {agent_name}")
+
+        return result, input_hash, True
+
+    except Exception as error:
+
+        print(
+            f"[CACHE INVALID] {agent_name}: {error}"
+        )
+
+        # Treat invalid cached data as a cache miss.
+        # A newly generated result will replace it.
+        return None, input_hash, False
+
+
+async def save_agent_result(
+    business_id: str,
+    agent_name: str,
+    input_hash: str,
+    result: Any,
+):
+    """Save a successful agent result to PostgreSQL."""
+
+    cache_config = AGENT_CACHE_CONFIG[agent_name]
+
+    try:
+
+        await agent_result_repository.save_result(
+            business_id=business_id,
+            agent_name=agent_name,
+            input_hash=input_hash,
+            output=result,
+            model_name=cache_config["model_name"],
+            prompt_version=cache_config["prompt_version"],
+        )
+
+        print(f"[CACHE SAVED] {agent_name}")
+
+    except Exception as error:
+
+        # A cache-write failure should not turn a successful
+        # agent execution into a failed agent execution.
+        print(
+            f"[CACHE WARNING] Could not save "
+            f"{agent_name}: {error}"
+        )
+
+
+# =====================================================
+# NODE 1: NICHE ANALYSIS + CACHE CHECK
+# =====================================================
+
 async def analysis_node(state: WebsiteBuilderState):
 
+    business_id = state["business_id"]
     feedback = state.get("analysis_feedback")
 
-    print("\nStarting Niche Analysis...")
+    print("\n========== NICHE ANALYSIS ==========")
 
-    niche_result = await niche_analyzer(
-        business_information=state["business_information"],
-        revision_feedback=feedback,
+    # ---------------------------------------------
+    # 1. Prepare niche input
+    # ---------------------------------------------
+
+    niche_input = {
+        "business_information": state["business_information"],
+        "revision_feedback": feedback,
+    }
+
+    # ---------------------------------------------
+    # 2. Check niche cache
+    # ---------------------------------------------
+
+    niche_result, niche_hash, niche_cache_hit = (
+        await get_cached_agent_result(
+            business_id=business_id,
+            agent_name="niche",
+            input_data=niche_input,
+            result_model=NicheAnalysis,
+        )
     )
 
-    print("\nNiche Analysis completed.")
-    print("\nStarting Audience, Competitor and SEO Analysis...")
+    # ---------------------------------------------
+    # 3. Execute niche agent if cache is missing
+    # ---------------------------------------------
 
-    audience_result, competitor_result, seo_result = await asyncio.gather(
-        audience_analyser(
-            niche_result,
-            revision_feedback=feedback,
-        ),
-        competitor_analyzer(
-            niche_result,
-            revision_feedback=feedback,
-        ),
-        seo_analyzer(
-            niche_result,
-            revision_feedback=feedback,
-        ),
-    )
+    if niche_cache_hit:
 
-    print("\nAll analysis agents completed.")
+        print("\nReusing saved Niche Analysis.")
+
+    else:
+
+        print("\nStarting Niche Analysis...")
+
+        niche_result = await niche_analyzer(
+            business_information=state["business_information"],
+            revision_feedback=feedback,
+        )
+
+        await save_agent_result(
+            business_id=business_id,
+            agent_name="niche",
+            input_hash=niche_hash,
+            result=niche_result,
+        )
+
+    print("\nNiche Analysis ready.")
+
+    # ---------------------------------------------
+    # 4. Prepare worker input
+    # ---------------------------------------------
+
+    worker_context = {
+        "niche_analysis": serialize_result(niche_result),
+        "revision_feedback": feedback,
+    }
+
+    worker_results = {}
+    worker_input_hashes = {}
+    pending_workers = []
+
+    # ---------------------------------------------
+    # 5. Check each worker's cache
+    # ---------------------------------------------
+
+    for worker_name in WORKERS:
+
+        cached_result, input_hash, cache_hit = (
+            await get_cached_agent_result(
+                business_id=business_id,
+                agent_name=worker_name,
+                input_data=worker_context,
+                result_model=RESULT_MODELS[worker_name],
+            )
+        )
+
+        worker_input_hashes[worker_name] = input_hash
+
+        if cache_hit:
+
+            worker_results[worker_name] = {
+                "status": "success",
+                "data": cached_result,
+            }
+
+        else:
+
+            pending_workers.append(worker_name)
+
+            worker_results[worker_name] = {
+                "status": "pending",
+            }
+
+    print("\nWorkers requiring execution:", pending_workers)
 
     return {
         "niche_analysis": niche_result,
-        "audience_analysis": audience_result,
-        "competitor_analysis": competitor_result,
-        "seo_analysis": seo_result,
-        # Clear old feedback after using it.
-        "analysis_feedback": None,
+
+        "pending_workers": pending_workers,
+
+        "worker_results": worker_results,
+
+        "worker_input_hashes": worker_input_hashes,
+
+        "worker_attempts": {
+            worker: 0
+            for worker in WORKERS
+        },
+
+        "failed_workers": [],
+        "analysis_error": None,
     }
 
 
-# NODE 2: Pause for human review.
-def analysis_approval_node(state: WebsiteBuilderState):
+# =====================================================
+# HELPER: CREATE WORKER SEND TASKS
+# =====================================================
+
+def make_worker_sends(state: WebsiteBuilderState):
+
+    return [
+        Send(
+            "analysis_worker",
+            {
+                "worker_name": worker_name,
+
+                "business_id": state["business_id"],
+
+                "input_hash": (
+                    state["worker_input_hashes"][worker_name]
+                ),
+
+                "niche_analysis": state["niche_analysis"],
+
+                "analysis_feedback": (
+                    state.get("analysis_feedback")
+                ),
+            },
+        )
+        for worker_name in state["pending_workers"]
+    ]
+
+
+# =====================================================
+# NODE 2: DYNAMIC FAN-OUT
+# =====================================================
+
+def dispatch_workers(state: WebsiteBuilderState):
+
+    pending_workers = state["pending_workers"]
+
+    if not pending_workers:
+
+        print("\nAll worker results were found in cache.")
+
+        # No workers need to execute.
+        # Continue directly to the evaluation node.
+        return "evaluate_workers"
+
+    print(f"\nDispatching workers: {pending_workers}")
+
+    return make_worker_sends(state)
+
+
+# =====================================================
+# NODE 3: SHARED ANALYSIS WORKER
+# =====================================================
+
+async def analysis_worker(state: WebsiteBuilderState):
+
+    worker_name = state["worker_name"]
+
+    business_id = state["business_id"]
+    input_hash = state["input_hash"]
+
+    print(f"\nStarting {worker_name.capitalize()} Agent...")
+
+    # ---------------------------------------------
+    # 1. Execute the appropriate agent
+    # ---------------------------------------------
+
+    try:
+
+        if worker_name == "audience":
+
+            result = await audience_analyzer(
+                state["niche_analysis"],
+                revision_feedback=state.get("analysis_feedback"),
+            )
+
+        elif worker_name == "seo":
+
+            result = await seo_analyzer(
+                state["niche_analysis"],
+                revision_feedback=state.get("analysis_feedback"),
+            )
+
+        elif worker_name == "competitor":
+
+            result = await competitor_analyzer(
+                state["niche_analysis"],
+                revision_feedback=state.get("analysis_feedback"),
+            )
+
+        else:
+
+            raise ValueError(
+                f"Unknown worker name: {worker_name}"
+            )
+
+    except Exception as error:
+
+        print(
+            f"{worker_name.capitalize()} Agent failed: {error}"
+        )
+
+        return {
+            "worker_results": {
+                worker_name: {
+                    "status": "failed",
+                    "error": str(error),
+                }
+            }
+        }
+
+    # ---------------------------------------------
+    # 2. Save successful result immediately
+    # ---------------------------------------------
+
+    await save_agent_result(
+        business_id=business_id,
+        agent_name=worker_name,
+        input_hash=input_hash,
+        result=result,
+    )
+
+    print(f"{worker_name.capitalize()} Agent completed.")
+
+    return {
+        "worker_results": {
+            worker_name: {
+                "status": "success",
+                "data": result,
+            }
+        }
+    }
+
+
+# =====================================================
+# NODE 4: MANAGER EVALUATES WORKER RESULTS
+# =====================================================
+
+def evaluate_workers(state: WebsiteBuilderState):
+
+    print("\nManager evaluating worker results...")
+
+    worker_results = state["worker_results"]
+
+    worker_attempts = state.get(
+        "worker_attempts",
+        {},
+    )
+
+    retry_workers = []
+    permanently_failed = []
+    attempt_updates = {}
+
+    # ---------------------------------------------
+    # Evaluate each worker
+    # ---------------------------------------------
+
+    for worker_name in WORKERS:
+
+        result = worker_results.get(
+            worker_name,
+            {},
+        )
+
+        status = result.get("status")
+
+        if status == "success":
+
+            print(f"{worker_name}: SUCCESS")
+
+            continue
+
+        if status != "failed":
+
+            # An unexpected missing/pending status is treated
+            # as a failure rather than approving incomplete data.
+            permanently_failed.append(worker_name)
+
+            print(
+                f"{worker_name}: No successful result available."
+            )
+
+            continue
+
+        current_attempts = worker_attempts.get(
+            worker_name,
+            0,
+        )
+
+        if current_attempts < MAX_RETRIES:
+
+            retry_workers.append(worker_name)
+
+            attempt_updates[worker_name] = (
+                current_attempts + 1
+            )
+
+            print(
+                f"{worker_name}: FAILED. "
+                f"Scheduling retry {current_attempts + 1}."
+            )
+
+        else:
+
+            permanently_failed.append(worker_name)
+
+            print(
+                f"{worker_name}: FAILED. "
+                "Maximum retries reached."
+            )
+
+    # ---------------------------------------------
+    # Retry only failed workers
+    # ---------------------------------------------
+
+    if retry_workers:
+
+        return {
+            "pending_workers": retry_workers,
+
+            "worker_attempts": attempt_updates,
+
+            "failed_workers": permanently_failed,
+        }
+
+    # ---------------------------------------------
+    # Handle permanent failures
+    # ---------------------------------------------
+
+    if permanently_failed:
+
+        return {
+            "pending_workers": [],
+
+            "failed_workers": permanently_failed,
+
+            "analysis_error": (
+                "Analysis failed for: "
+                + ", ".join(permanently_failed)
+            ),
+        }
+
+    # ---------------------------------------------
+    # All workers succeeded
+    # ---------------------------------------------
+
+    print("\nAll analysis workers completed successfully.")
+
+    return {
+        "pending_workers": [],
+
+        "failed_workers": [],
+
+        "analysis_error": None,
+
+        "analysis_feedback": None,
+
+        "audience_analysis": worker_results[
+            "audience"
+        ]["data"],
+
+        "seo_analysis": worker_results[
+            "seo"
+        ]["data"],
+
+        "competitor_analysis": worker_results[
+            "competitor"
+        ]["data"],
+    }
+
+
+# =====================================================
+# NODE 5: ROUTE AFTER WORKER EVALUATION
+# =====================================================
+
+def route_after_worker_evaluation(
+    state: WebsiteBuilderState,
+):
+
+    if state.get("pending_workers"):
+
+        print("\nRetrying failed workers...")
+
+        # Return Send objects for failed workers only.
+        return make_worker_sends(state)
+
+    if state.get("failed_workers"):
+
+        print("\nAnalysis could not be completed.")
+
+        return "analysis_failed"
+
+    print("\nAnalysis completed. Starting Brand Guidelines.")
+
+    return "brand_guidelines"
+
+
+# =====================================================
+# NODE 6: HANDLE PERMANENT WORKER FAILURE
+# =====================================================
+
+def analysis_failed_node(state: WebsiteBuilderState):
+
+    print("\nAnalysis workflow stopped.")
+
+    print(state.get("analysis_error"))
+
+    return {}
+
+
+# =====================================================
+# NODE 7: HUMAN APPROVAL
+# =====================================================
+
+def brand_approval_node(state: WebsiteBuilderState):
 
     review_data = {
-        "message": "Please review the analysis reports.",
-        "niche_analysis": serialize_result(state["niche_analysis"]),
-        "audience_analysis": serialize_result(state["audience_analysis"]),
-        "competitor_analysis": serialize_result(state["competitor_analysis"]),
-        "seo_analysis": serialize_result(state["seo_analysis"]),
+        "message": "Please review the generated Brand Guidelines.",
+
+        "brand_guidelines": serialize_result(
+            state["brand_guidelines"]
+        ),
+
         "options": ["approve", "reject"],
     }
 
     decision = interrupt(review_data)
 
     if not isinstance(decision, dict):
-        raise ValueError("Approval response must be a dictionary.")
+
+        raise ValueError(
+            "Approval response must be a dictionary."
+        )
 
     approved = decision.get("approved")
 
     if not isinstance(approved, bool):
-        raise ValueError("'approved' must be True or False.")
+
+        raise ValueError(
+            "'approved' must be True or False."
+        )
 
     feedback = decision.get("feedback")
 
     if not approved and (
-        not isinstance(feedback, str) or not feedback.strip()
+        not isinstance(feedback, str)
+        or not feedback.strip()
     ):
-        raise ValueError("Please provide feedback when rejecting the analysis.")
+
+        raise ValueError(
+            "Please provide feedback when rejecting brand guidelines."
+        )
 
     return {
-        "analysis_approved": approved,
-        "analysis_feedback": feedback.strip() if feedback else None,
+        "brand_approved": approved,
+
+        "brand_feedback": (
+            feedback.strip() if feedback else None
+        ),
     }
 
 
-# NODE 3: Decide where the workflow goes next.
-def route_after_analysis_approval(state: WebsiteBuilderState):
+# =====================================================
+# NODE 8: APPROVAL ROUTING
+# =====================================================
 
-    if state["analysis_approved"]:
-        print("\nAnalysis reports approved.")
+def route_after_brand_approval(state: WebsiteBuilderState):
+
+    if state["brand_approved"]:
+
+        print("\nBrand Guidelines approved.")
+
         return "approved"
 
-    print("\nAnalysis reports rejected. Regenerating analysis...")
-    return "revise"
-
-
-# NODE 4: Generate Brand Guidelines after approval.
-async def brand_node(state: WebsiteBuilderState):
-
-    print("\nStarting Brand Guidelines Agent...")
-
-    brand_result = await brand_guidelines_agent(
-        business_information=state["business_information"],
-        niche_analysis=state["niche_analysis"],
-        audience_analysis=state["audience_analysis"],
-        competitor_analysis=state["competitor_analysis"],
-        seo_analysis=state["seo_analysis"],
+    print(
+        "\nBrand Guidelines rejected. "
+        "Regenerating with user feedback..."
     )
 
-    print("\nBrand Guidelines generated.")
+    return "revise"
+
+# =====================================================
+# NODE 9: BRAND GUIDELINES + CACHE
+# =====================================================
+
+async def brand_node(state: WebsiteBuilderState):
+
+    business_id = state["business_id"]
+    feedback = state.get("brand_feedback")
+
+    brand_input = {
+        "business_information": state["business_information"],
+        "niche_analysis": serialize_result(state["niche_analysis"]),
+        "audience_analysis": serialize_result(state["audience_analysis"]),
+        "competitor_analysis": serialize_result(state["competitor_analysis"]),
+        "seo_analysis": serialize_result(state["seo_analysis"]),
+        "revision_feedback": feedback,
+    }
+
+    brand_result, input_hash, cache_hit = (
+        await get_cached_agent_result(
+            business_id=business_id,
+            agent_name="brand",
+            input_data=brand_input,
+            result_model=BrandGuidelines,
+        )
+    )
+
+    if cache_hit:
+
+        print("\n[CACHE HIT] Reusing Brand Guidelines.")
+
+    else:
+
+        print("\nStarting Brand Guidelines Agent...")
+
+        brand_result = await brand_guidelines_agent(
+            business_information=state["business_information"],
+            niche_analysis=state["niche_analysis"],
+            audience_analysis=state["audience_analysis"],
+            competitor_analysis=state["competitor_analysis"],
+            seo_analysis=state["seo_analysis"],
+            revision_feedback=feedback,
+        )
+
+        await save_agent_result(
+            business_id=business_id,
+            agent_name="brand",
+            input_hash=input_hash,
+            result=brand_result,
+        )
+
+    print("\nBrand Guidelines ready.")
 
     return {
         "brand_guidelines": brand_result,
     }
 
+# =====================================================
+# NODE 10: WIREFRAME + CACHE
+# =====================================================
+
 async def wireframe_node(state: WebsiteBuilderState):
 
-    print("\nStarting Wireframe Agent...")
+    business_id = state["business_id"]
 
-    wireframe_result = await wireframe_agent(
-        business_information=state["business_information"],
-        niche_analysis=state["niche_analysis"],
-        audience_analysis=state["audience_analysis"],
-        competitor_analysis=state["competitor_analysis"],
-        seo_analysis=state["seo_analysis"],
-        brand_guidelines=state["brand_guidelines"],
+    wireframe_input = {
+        "business_information": state["business_information"],
+
+        "niche_analysis": serialize_result(
+            state["niche_analysis"]
+        ),
+
+        "audience_analysis": serialize_result(
+            state["audience_analysis"]
+        ),
+
+        "competitor_analysis": serialize_result(
+            state["competitor_analysis"]
+        ),
+
+        "seo_analysis": serialize_result(
+            state["seo_analysis"]
+        ),
+
+        "brand_guidelines": serialize_result(
+            state["brand_guidelines"]
+        ),
+    }
+
+    wireframe_result, input_hash, cache_hit = (
+        await get_cached_agent_result(
+            business_id=business_id,
+            agent_name="wireframe",
+            input_data=wireframe_input,
+            result_model=WireframeOutput,
+        )
     )
 
-    print("\nWireframe Agent completed.")
+    if cache_hit:
+
+        print("\nReusing saved Wireframe.")
+
+    else:
+
+        print("\nStarting Wireframe Agent...")
+
+        wireframe_result = await wireframe_agent(
+            business_information=state["business_information"],
+            niche_analysis=state["niche_analysis"],
+            audience_analysis=state["audience_analysis"],
+            competitor_analysis=state["competitor_analysis"],
+            seo_analysis=state["seo_analysis"],
+            brand_guidelines=state["brand_guidelines"],
+        )
+
+        await save_agent_result(
+            business_id=business_id,
+            agent_name="wireframe",
+            input_hash=input_hash,
+            result=wireframe_result,
+        )
+
+    print("\nWireframe ready.")
 
     return {
         "wireframe": wireframe_result,
     }
 
+
+# =====================================================
 # BUILD GRAPH
+# =====================================================
+
 builder = StateGraph(WebsiteBuilderState)
 
+
+# Register nodes
 builder.add_node("analysis", analysis_node)
-builder.add_node("analysis_approval", analysis_approval_node)
-builder.add_node("brand_guidelines", brand_node)
-builder.add_node("wireframe", wireframe_node)
 
-builder.add_edge(START, "analysis")
-builder.add_edge("analysis", "analysis_approval")
+builder.add_node(
+    "analysis_worker",
+    analysis_worker,
+)
 
-builder.add_conditional_edges(
-    "analysis_approval",
-    route_after_analysis_approval,
-    {
-        "approved": "brand_guidelines",
-        "revise": "analysis",
-    },
+builder.add_node(
+    "evaluate_workers",
+    evaluate_workers,
+)
+
+builder.add_node(
+    "analysis_failed",
+    analysis_failed_node,
 )
 
 
 
-builder.add_edge("brand_guidelines", "wireframe")
+builder.add_node(
+    "brand_guidelines",
+    brand_node,
+)
+builder.add_node(
+    "brand_approval",
+    brand_approval_node,
+)
 
-builder.add_edge("wireframe", END)
+builder.add_node(
+    "wireframe",
+    wireframe_node,
+)
 
-# Checkpointing
+
+# -----------------------------------------------------
+# Initial execution
+# -----------------------------------------------------
+
+builder.add_edge(
+    START,
+    "analysis",
+)
+
+
+# -----------------------------------------------------
+# Dynamic fan-out
+# -----------------------------------------------------
+
+builder.add_conditional_edges(
+    "analysis",
+    dispatch_workers,
+    {
+        "evaluate_workers": "evaluate_workers",
+    },
+)
+
+
+# -----------------------------------------------------
+# Fan-in
+# Wait for dispatched workers before evaluation.
+# -----------------------------------------------------
+
+builder.add_edge(
+    "analysis_worker",
+    "evaluate_workers",
+)
+
+
+# -----------------------------------------------------
+# Retry routing
+# -----------------------------------------------------
+
+builder.add_conditional_edges(
+    "evaluate_workers",
+    route_after_worker_evaluation,
+    {
+        "brand_guidelines": "brand_guidelines",
+        "analysis_failed": "analysis_failed",
+    },
+)
+
+# -----------------------------------------------------
+# Stop workflow on permanent analysis failure
+# -----------------------------------------------------
+
+builder.add_edge(
+    "analysis_failed",
+    END,
+)
+
+
+# Brand Guidelines -> Human Approval
+builder.add_edge(
+    "brand_guidelines",
+    "brand_approval",
+)
+
+# Human Approval -> Wireframe or Brand Guidelines
+builder.add_conditional_edges(
+    "brand_approval",
+    route_after_brand_approval,
+    {
+        "approved": "wireframe",
+        "revise": "brand_guidelines",
+    },
+)
+
+# Wireframe -> END
+builder.add_edge(
+    "wireframe",
+    END,
+)
+
+
+# =====================================================
+# CHECKPOINTING
+# =====================================================
 
 async def create_website_builder():
 
-    checkpointer_context, checkpointer = await create_checkpointer()
+    checkpointer_context, checkpointer = (
+        await create_checkpointer()
+    )
 
     website_builder = builder.compile(
         checkpointer=checkpointer
