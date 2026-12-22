@@ -1,67 +1,131 @@
+from collections.abc import Awaitable, Callable
+from typing import Any
 
+from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
-
-from app.workflows.context_builder import (
-    build_generation_contexts,
-)
-
-
-GENERATION_WORKERS = [
-    "content",
-    "design",
-    "image",
-]
-
-
-def dispatch_generation_agents(state):
-    """
-    Dispatch Content, Design and Image Agents concurrently.
-    """
-
-    contexts = build_generation_contexts(state)
-
-    return [
-        Send(
-            "generation_worker",
-            {
-                "generation_worker_name": worker_name,
-                "generation_context": contexts[worker_name],
-            },
-        )
-        for worker_name in GENERATION_WORKERS
-    ]
+from pydantic import BaseModel
 
 from app.agents.execution_agents.content import content_agent
 from app.agents.execution_agents.design import design_agent
 from app.agents.execution_agents.image import image_agent
+from app.workflows.context_builder import build_generation_contexts
+from app.workflows.generation_validation import MAX_ATTEMPTS, validate_generation_outputs
+from app.workflows.state import WebsiteBuilderState
 
 
-AGENT_REGISTRY = {
+GENERATION_WORKERS = ("content", "design", "image")
+GenerationAgent = Callable[[dict[str, Any]], Awaitable[BaseModel]]
+
+AGENT_REGISTRY: dict[str, GenerationAgent] = {
     "content": content_agent,
     "design": design_agent,
     "image": image_agent,
 }
 
 
-async def generation_worker(state):
-    """
-    Execute the requested specialized generation agent.
-    """
+def dispatch_generation_agents(state: WebsiteBuilderState) -> list[Send]:
+    """An absent pending list starts all workers. An empty list starts none."""
+    pending = state.get("pending_generation_workers", list(GENERATION_WORKERS))
+    if not pending:
+        return []
+    if set(pending).difference(GENERATION_WORKERS) or len(set(pending)) != len(pending):
+        raise ValueError("Pending generation workers must be known and unique.")
+    if not state.get("business_id"):
+        raise ValueError("Generation requires a business_id.")
 
-    worker_name = state["generation_worker_name"]
-    context = state["generation_context"]
-
-    agent = AGENT_REGISTRY.get(worker_name)
-
-    if agent is None:
-        raise ValueError(
-            f"Unknown generation agent: {worker_name}"
-        )
-
-    result = await agent(context)
-
-    return {
-        "generation_results": {
-            worker_name: result
+    contexts = build_generation_contexts(state)
+    attempts = state.get("generation_attempts", {})
+    hashes = state.get("generation_input_hashes", {})
+    tasks = []
+    for name in pending:
+        if attempts.get(name, 0) >= MAX_ATTEMPTS:
+            continue
+        error = state.get("generation_errors", {}).get(name)
+        if error:
+            contexts[name] = {**contexts[name], "previous_error": error}
+        payload: WebsiteBuilderState = {
+            "business_id": state["business_id"],
+            "generation_worker_name": name,
+            "generation_context": contexts[name],
+            "generation_attempts": {name: attempts.get(name, 0)},
         }
-    }
+        if name in hashes:
+            payload["input_hash"] = hashes[name]
+        tasks.append(Send("generation_worker", payload))
+    return tasks
+
+
+async def generation_worker(state: WebsiteBuilderState) -> WebsiteBuilderState:
+    """Return only this worker's updates. Never put provider error bodies in state."""
+    name = state["generation_worker_name"]
+    attempt = state.get("generation_attempts", {}).get(name, 0) + 1
+    update: WebsiteBuilderState = {"generation_attempts": {name: attempt}}
+    agent = AGENT_REGISTRY.get(name)
+    if agent is None:
+        update["generation_errors"] = {name: "Generation agent is not registered."}
+        return update
+
+    try:
+        result = await agent(state["generation_context"])
+        if not isinstance(result, BaseModel):
+            raise TypeError("Expected a structured Pydantic response.")
+        data = result.model_dump(mode="json")
+    except Exception as exc:
+        update["generation_errors"] = {
+            name: f"Generation failed ({type(exc).__name__})."
+        }
+        return update
+
+    update["generation_results"] = {name: data}
+    update["generation_errors"] = {name: None}
+    return update
+
+
+def collect_generation_results(state: WebsiteBuilderState) -> WebsiteBuilderState:
+    """Run once after the parallel step. Only successful outputs count as ready."""
+    results = state.get("generation_results", {})
+    errors = state.get("generation_errors", {})
+    pending = [
+        name for name in GENERATION_WORKERS
+        if name not in results or errors.get(name) is not None
+    ]
+    return {"pending_generation_workers": pending}
+
+
+def _route_generation(state: WebsiteBuilderState) -> list[Send] | str:
+    return dispatch_generation_agents(state) or "collect_generation_results"
+
+
+def _generation_builder():
+    """Compile one generation round. Inherit checkpointing from the parent graph."""
+    graph = StateGraph(WebsiteBuilderState)
+    graph.add_node("generation_worker", generation_worker)
+    graph.add_node("collect_generation_results", collect_generation_results)
+    graph.add_conditional_edges(
+        START, _route_generation, ["generation_worker", "collect_generation_results"]
+    )
+    graph.add_edge("generation_worker", "collect_generation_results")
+    return graph
+
+
+def build_generation_round():
+    """Single batch for isolated worker tests."""
+    graph = _generation_builder()
+    graph.add_edge("collect_generation_results", END)
+    return graph.compile()
+
+
+def _after_validation(state: WebsiteBuilderState) -> list[Send] | str:
+    if state["pending_generation_workers"]:
+        return dispatch_generation_agents(state)
+    return END
+
+
+def build_generation_graph():
+    graph = _generation_builder()
+    graph.add_node("validate_generation_outputs", validate_generation_outputs)
+    graph.add_edge("collect_generation_results", "validate_generation_outputs")
+    graph.add_conditional_edges(
+        "validate_generation_outputs", _after_validation, ["generation_worker", END]
+    )
+    return graph.compile()

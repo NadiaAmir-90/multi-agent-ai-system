@@ -144,46 +144,22 @@ class WebsiteBuilderState(TypedDict, total=False):
     brand_approved: bool
     brand_feedback: str | None
 
-
-
-from typing import Any, Annotated, TypedDict
-
-
-def merge_generation_results(
-    existing: dict[str, Any],
-    updates: dict[str, Any],
-) -> dict[str, Any]:
-
-    return {
-        **existing,
-        **updates,
-    }
-
-
-class WebsiteGenerationState(TypedDict, total=False):
-
-    # Shared website information
-    business_information: str
-    brand_guidelines: Any
-    wireframe: Any
-
-    niche_analysis: Any
-    audience_analysis: Any
-    competitor_analysis: Any
-    seo_analysis: Any
-
-    # Worker-specific input
+    # Generation task inputs are local to a Send payload.
     generation_worker_name: str
     generation_context: dict[str, Any]
 
-    # Parallel agent results
-    generation_results: Annotated[
-        dict[str, Any],
-        merge_generation_results,
-    ]
+    # Workers write only their own key. None clears a previous error.
+    generation_results: Annotated[dict[str, Any], merge_dicts]
+    generation_errors: Annotated[dict[str, str | None], merge_dicts]
+    generation_attempts: Annotated[dict[str, int], merge_dicts]
 
-    generation_errors: Annotated[
-        dict[str, str],
-        merge_generation_results,
-    ]
-
+    # Only the coordinator writes these fields.
+    pending_generation_workers: list[str]
+    failed_generation_workers: list[str]
+    generation_input_hashes: dict[str, str]
+    generation_error: str | None
+    generation_missing_information: list[str]
+    generation_placeholders: list[str]
+    generation_validated: bool
+    generated_website: dict[str, Any]
+    qa_report: dict[str, Any]

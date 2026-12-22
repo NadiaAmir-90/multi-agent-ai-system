@@ -101,6 +101,7 @@ from app.database.agent_result_repository import (
 )
 
 from app.workflows.state import WebsiteBuilderState
+from app.workflows.photo_plan import complete_photo_plan
 
 # Analysis agents
 from app.agents.analysis_agents.niche import niche_analyzer
@@ -170,7 +171,7 @@ AGENT_CACHE_CONFIG = {
     },
 
     "wireframe": {
-        "prompt_version": "wireframe-v1",
+        "prompt_version": "wireframe-v2",
         "schema_version": "wireframe-schema-v1",
         "model_name": "wireframe-model-config-v1",
     },
@@ -293,7 +294,7 @@ async def save_agent_result(
         # agent execution into a failed agent execution.
         print(
             f"[CACHE WARNING] Could not save "
-            f"{agent_name}: {error}"
+            f"{agent_name}: {type(error).__name__}"
         )
 
 
@@ -521,14 +522,14 @@ async def analysis_worker(state: WebsiteBuilderState):
     except Exception as error:
 
         print(
-            f"{worker_name.capitalize()} Agent failed: {error}"
+            f"{worker_name.capitalize()} Agent failed: {type(error).__name__}"
         )
 
         return {
             "worker_results": {
                 worker_name: {
                     "status": "failed",
-                    "error": str(error),
+                    "error": type(error).__name__,
                 }
             }
         }
@@ -812,7 +813,9 @@ async def brand_node(state: WebsiteBuilderState):
     business_id = state["business_id"]
     feedback = state.get("brand_feedback")
 
+    previous = serialize_result(state.get("brand_guidelines")) if feedback else None
     brand_input = {
+        "previous_brand": previous,
         "business_information": state["business_information"],
         "niche_analysis": serialize_result(state["niche_analysis"]),
         "audience_analysis": serialize_result(state["audience_analysis"]),
@@ -845,6 +848,7 @@ async def brand_node(state: WebsiteBuilderState):
             competitor_analysis=state["competitor_analysis"],
             seo_analysis=state["seo_analysis"],
             revision_feedback=feedback,
+            previous_brand=previous,
         )
 
         await save_agent_result(
@@ -928,13 +932,77 @@ async def wireframe_node(state: WebsiteBuilderState):
     print("\nWireframe ready.")
 
     return {
-        "wireframe": wireframe_result,
+        "wireframe": complete_photo_plan(wireframe_result, state["business_information"]),
     }
 
 
 # =====================================================
 # BUILD GRAPH
 # =====================================================
+
+from app.workflows.website_generation import build_generation_graph
+from app.agents.execution_agents.website_generator import website_generator
+from app.agents.execution_agents.qa import qa_agent
+
+
+def after_generation(state: WebsiteBuilderState):
+    return "render_site" if state.get("generation_validated") else END
+
+
+async def resume_build(graph, config, business_id: str):
+    """Continue a pending run or migrate a terminal pre-generation checkpoint."""
+    snapshot = await graph.aget_state(config)
+    state = snapshot.values
+    if not state or state.get("business_id") != business_id:
+        raise ValueError("No matching checkpoint for this business and thread.")
+    if snapshot.next:
+        interrupts = [item for task in snapshot.tasks for item in task.interrupts]
+        if interrupts:
+            return {**state, "__interrupt__": interrupts}
+        return await graph.ainvoke(None, config=config)
+
+    analysis_failed = state.get("failed_workers", [])
+    if state.get("analysis_error") and analysis_failed and set(analysis_failed) <= set(WORKERS):
+        updated = await graph.aupdate_state(config, {
+            "pending_workers": analysis_failed,
+            "worker_attempts": {name:0 for name in analysis_failed},
+            "failed_workers": [], "analysis_error": None,
+        }, as_node="analysis")
+        return await graph.ainvoke(None, config=updated)
+    if state.get("qa_report") and not state["qa_report"]["passed"] and state.get("generation_validated"):
+        updated = await graph.aupdate_state(config, {"generation_validated": True}, as_node="website_generation")
+        return await graph.ainvoke(None,config=updated)
+    failed = state.get("failed_generation_workers", [])
+    workers = {"design", "content", "image"}
+    if (state.get("generation_error") and state.get("brand_approved")
+            and failed and set(failed) <= workers
+            and state.get("wireframe") and state.get("brand_guidelines")
+            and workers - set(failed) <= set(state.get("generation_results", {}))):
+        updated = await graph.aupdate_state(config, {
+            "pending_generation_workers": failed,
+            "generation_attempts": {key: 0 for key in failed},
+            "generation_errors": {key: None for key in failed},
+            "failed_generation_workers": [],
+            "generation_validated": False,
+            "generation_error": None,
+        }, as_node="wireframe")
+
+        return await graph.ainvoke(None, config=updated)
+
+    if state.get("analysis_error") or state.get("generation_error") or "qa_report" in state:
+        return state
+    if not state.get("brand_approved") or not state.get("brand_guidelines") or not state.get("wireframe"):
+        raise ValueError("Cannot continue without an approved brand and saved wireframe.")
+    # Schedule the successor of the last completed node without invoking it.
+    if state.get("generated_website"):
+        node, key = "render_site", "generated_website"
+    elif state.get("generation_validated"):
+        node, key = "website_generation", "generation_validated"
+    else:
+        node, key = "wireframe", "wireframe"
+    updated = await graph.aupdate_state(config, {key: state[key]}, as_node=node)
+    return await graph.ainvoke(None, config=updated)
+
 
 builder = StateGraph(WebsiteBuilderState)
 
@@ -1047,11 +1115,13 @@ builder.add_conditional_edges(
     },
 )
 
-# Wireframe -> END
-builder.add_edge(
-    "wireframe",
-    END,
-)
+builder.add_node("website_generation", build_generation_graph())
+builder.add_node("render_site", website_generator)
+builder.add_node("quality_assurance", qa_agent)
+builder.add_edge("wireframe", "website_generation")
+builder.add_conditional_edges("website_generation", after_generation, ["render_site", END])
+builder.add_edge("render_site", "quality_assurance")
+builder.add_edge("quality_assurance", END)
 
 
 # =====================================================
