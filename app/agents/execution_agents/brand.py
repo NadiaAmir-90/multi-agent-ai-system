@@ -107,9 +107,11 @@ async def brand_guidelines_agent(
     competitor_analysis,
     seo_analysis,
     revision_feedback: str | None = None,
+    previous_brand: dict | None = None,
 ) -> BrandGuidelines:
 
     input_data = {
+        "previous_brand": previous_brand,
         "business_information": business_information,
         "niche_analysis": niche_analysis,
         "audience_analysis": audience_analysis,

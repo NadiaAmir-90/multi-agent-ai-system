@@ -234,7 +234,8 @@ def serialize_input(data: Any) -> str:
 # STRUCTURED OUTPUT GENERATOR
 # =====================================================
 
-wireframe_structured_llm = structured_llm.with_structured_output(
+# The entire multi-page wireframe is one response. Other workers keep their smaller budget.
+wireframe_structured_llm = structured_llm.model_copy(update={"max_tokens": 12000}).with_structured_output(
     WireframeOutput,
     method="json_schema",
     strict=True,
