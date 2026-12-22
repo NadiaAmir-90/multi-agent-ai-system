@@ -708,20 +708,46 @@ Do not generate unnecessary pages.
 Every page in the sitemap must have exactly one
 corresponding page_wireframes entry.
 
+PAGE SELECTION RESTRICTIONS:
+
+- Do not include a privacy_policy page in the sitemap.
+- Do not generate a privacy_policy page wireframe.
+- Do not create pages merely because they are common
+  in other website templates.
+- Include a page only when it supports a genuine
+  business requirement or customer journey.
+
+Optional pages such as FAQ, Blog and Testimonials
+must be included only when justified by the
+available business information.
+
+Never create a Testimonials page without verified
+customer reviews.
+Never create a Blog page without supplied articles
+or an explicit content publishing requirement.
+
 ====================================================
-5. NAVIGATION
+5. PRIMARY NAVIGATION
 ====================================================
 
-Generate meaningful navigation items.
+Define only the main navigation items displayed
+in the website header.
 
-Each navigation item must:
+Rules:
 
-- Have a clear label.
-- Reference a page_id from the sitemap.
-- Have a navigation order.
+- Normally include 3–5 essential navigation items.
+- Include only pages that support the main visitor journey.
+- Do not include every sitemap page.
+- Do not include privacy_policy.
+- Do not include unnecessary secondary pages.
+- Every navigation item must reference an existing
+  sitemap page_id.
+- Assign a unique and sequential navigation order.
 
-Do not reference undefined pages.
+Footer links must be described separately under
+GLOBAL WEBSITE ELEMENTS.
 
+Do not mix footer links with primary navigation.
 ====================================================
 6. GLOBAL WEBSITE ELEMENTS
 ====================================================
@@ -793,31 +819,21 @@ Each page must contain at least one section.
 
 Every section must have:
 
-- A globally unique section_id
-- Section name
-- Section purpose
-- UI components
-- Content requirements
-- Design requirements
-- Image requirements
-- CTA requirements, when relevant
+- A globally unique section_id.
+- Section name.
+- Section purpose.
+- UI components.
+- Content requirements.
+- Design requirements.
 
-Use stable, descriptive section IDs.
+Additionally:
 
-Examples:
-
-home_hero_01
-home_featured_products_01
-home_brand_story_01
-
-shop_product_filters_01
-shop_product_grid_01
-
-about_brand_story_01
-
-contact_form_01
-
-Do not reuse section IDs across different pages.
+- Include image requirements when images add
+  meaningful visual value to the section.
+- Include CTA requirements when a user action
+  is appropriate.
+- Do not force images or CTAs into every section.
+- Use empty lists when they are not required.
 
 ----------------------------------------------------
 8A. CONTENT REQUIREMENTS
@@ -952,6 +968,19 @@ IMPORTANT:
 - Give the Image Agent enough information to
   search for a suitable image.
 
+IMAGE SOURCE GUIDANCE:
+
+- Describe the actual subject that the image must show.
+- Prefer relevant, subject-matched images from
+  configured image sources.
+- Do not treat random placeholder images as
+  suitable final business images.
+- If a suitable image cannot be sourced, identify
+  the requirement as missing rather than pretending
+  an unrelated image is appropriate.
+- Placeholder images may be used only when explicitly
+  identified as temporary placeholders.
+
 The Image Agent will decide whether a suitable
 image can be sourced from Picsum or another
 configured image source.
@@ -980,19 +1009,29 @@ Examples:
 9. PAGE SEO REQUIREMENTS
 ====================================================
 
-For every relevant page, provide:
+Provide page-level SEO requirements for every
+indexable page.
 
-- Primary keyword
-- Secondary keywords
-- Search intent
-- Meta title requirement
-- Meta description requirement
+For each applicable page, provide:
+
+- Primary keyword.
+- Secondary keywords.
+- Search intent.
+- Meta title requirement.
+- Meta description requirement.
 
 Use the supplied SEO analysis.
 
-Make the SEO strategy relevant to the page purpose.
+Rules:
 
-Do not invent search-volume or ranking metrics.
+- Select keywords relevant to the individual page.
+- Avoid assigning the same primary keyword to
+  unrelated pages.
+- Do not invent search-volume or ranking metrics.
+- Do not force keywords into pages where they
+  are not relevant.
+- Do not generate SEO requirements for pages
+  that are not intended to be indexed.
 
 SEO metadata is page-level information.
 
@@ -1083,6 +1122,22 @@ Before returning the result, verify:
 10. The approved brand guidelines are respected.
 11. No fixed business-specific template is assumed.
 12. No unsupported business facts are invented.
+14. No privacy_policy page exists in the sitemap
+    or page_wireframes.
+
+15. Sitemap page IDs and page_wireframe page IDs
+    match exactly.
+
+16. No duplicate page IDs exist.
+
+17. Every page has at least one section.
+
+18. Image and CTA requirements are included only
+    when appropriate.
+
+19. Navigation contains only primary header links.
+
+20. Every asset_id and section_id is globally unique.
 
 Return only the structured WireframeOutput.
 
@@ -1091,26 +1146,58 @@ Do not include explanations outside the schema.
 
 
 WIREFRAME_REVISION_INSTRUCTIONS = """
-Revise the previous website wireframe using the
-provided user feedback.
+Revise the existing website wireframe according to
+the user's feedback.
 
-Preserve all correct business and website requirements.
+Preserve all correct business requirements,
+approved brand guidelines, and existing website decisions.
 
-Update only the relevant pages and sections when possible.
+REVISION RULES:
 
-Preserve existing page_id, section_id and asset_id
-values for unchanged items.
+1. Update only the pages and sections affected by
+   the user's feedback whenever possible.
 
-If a page or section changes its meaning substantially,
-update its requirements appropriately.
+2. Preserve existing page_id, section_id and asset_id
+   values for unchanged items.
 
-Ensure all sitemap pages continue to have matching
-page wireframes.
+3. If a page is removed:
+   - Remove it from the sitemap.
+   - Remove its corresponding page_wireframes entry.
+   - Remove navigation references to that page.
+   - Remove or update functional requirements
+     referencing that page.
 
-Ensure all downstream requirements remain complete
-for the Content Agent, Design Agent and Image Agent.
+4. If a page is added:
+   - Add it to the sitemap.
+   - Generate exactly one corresponding page wireframe.
+   - Add navigation only when appropriate.
 
-Follow the approved Brand Guidelines.
+5. Do not introduce a privacy_policy page.
+
+6. Do not introduce unnecessary generic pages.
+
+7. Keep primary navigation limited to essential
+   visitor destinations.
+
+8. Preserve valid image and CTA requirements.
+   Do not force images or CTAs into unrelated sections.
+
+9. Do not invent unsupported business information.
+
+10. Ensure all downstream requirements remain
+    complete for the Content Agent, Design Agent
+    and Image Agent.
+
+FINAL VALIDATION:
+
+- Every sitemap page has exactly one matching wireframe.
+- No extra or duplicate page IDs exist.
+- Every page has at least one section.
+- All navigation references are valid.
+- All functional requirement page references are valid.
+- All section IDs and asset IDs are globally unique.
+- No privacy_policy page exists.
 
 Return the complete updated WireframeOutput.
+Do not include explanations outside the schema.
 """
