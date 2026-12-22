@@ -432,6 +432,11 @@ class WireframeOutput(BaseModel):
                 "Image asset IDs must be globally unique."
             )
 
+        for page in self.page_wireframes:
+            for section in page.sections:
+                for cta in section.cta_requirements:
+                    if cta.destination_page_id not in sitemap_ids:
+                        cta.destination_page_id = None
         # Functional requirement references
         for feature in self.functional_requirements:
             for page_id in feature.page_ids:
