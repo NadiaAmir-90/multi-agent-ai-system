@@ -1,0 +1,591 @@
+{
+  "jewelry": {
+    "aliases": [
+      "bangle",
+      "bangles",
+      "jewelry",
+      "jewellery",
+      "bracelet",
+      "bracelets"
+    ],
+    "photos": [
+      {
+        "id": "1001557331",
+        "alt": "Woman wearing pink and gold bangles"
+      },
+      {
+        "id": "1001105995",
+        "alt": "Thin gold-toned bangles on wood"
+      },
+      {
+        "id": "1001121746",
+        "alt": "Green and gold bangles on red"
+      },
+      {
+        "id": "1001121652",
+        "alt": "Rows of copper and silver-toned bangles"
+      },
+      {
+        "id": "1000893595",
+        "alt": "Ornate silver-toned bracelet"
+      }
+    ]
+  },
+  "coffee": {
+    "aliases": [
+      "cafe",
+      "coffee",
+      "cappuccino",
+      "latte",
+      "espresso",
+      "barista",
+      "roastery",
+      "cafeteria",
+      "coffeeshop"
+    ],
+    "photos": [
+      {
+        "id": "61715684",
+        "alt": "Foamy coffee in a dark cup on a wooden table"
+      },
+      {
+        "id": "1001005199",
+        "alt": "Coffee cup surrounded by roasted beans"
+      },
+      {
+        "id": "1001003986",
+        "alt": "Cappuccino on a white saucer"
+      },
+      {
+        "id": "174953164",
+        "alt": "Small coffee cup on a sunlit table"
+      }
+    ]
+  },
+  "flowers": {
+    "aliases": [
+      "florist",
+      "flowers",
+      "flower",
+      "floral",
+      "bouquet",
+      "bouquets",
+      "garden",
+      "gardening",
+      "plant nursery"
+    ],
+    "photos": [
+      {
+        "id": "1001541723",
+        "alt": "An arrangement of pink, coral and white roses"
+      },
+      {
+        "id": "1001261487",
+        "alt": "Red and pink roses in a bouquet"
+      },
+      {
+        "id": "1000571317",
+        "alt": "White orchids in soft light"
+      },
+      {
+        "id": "46646340",
+        "alt": "Pink lotus flower"
+      }
+    ]
+  },
+  "bakery": {
+    "aliases": [
+      "baked",
+      "baker",
+      "bakery",
+      "bread",
+      "pastry",
+      "pastries",
+      "cake",
+      "cakes",
+      "croissant",
+      "patisserie"
+    ],
+    "photos": [
+      {
+        "id": "1001263292",
+        "alt": "Assorted loaves of bread in a bakery"
+      },
+      {
+        "id": "1001358506",
+        "alt": "Golden croissant"
+      },
+      {
+        "id": "1001358695",
+        "alt": "Illuminated patisserie sign"
+      }
+    ]
+  },
+  "pizza": {
+    "aliases": [
+      "pizza",
+      "pizzeria"
+    ],
+    "photos": [
+      {
+        "id": "154481598",
+        "alt": "A freshly baked pizza in a pan"
+      },
+      {
+        "id": "1000561517",
+        "alt": "Pizza slice with melted cheese"
+      }
+    ]
+  },
+  "restaurant": {
+    "aliases": [
+      "restaurant",
+      "dinner",
+      "lunch",
+      "catering",
+      "food",
+      "bistro",
+      "cuisine",
+      "meals",
+      "chef"
+    ],
+    "photos": [
+      {
+        "id": "1000978507",
+        "alt": "Plated meal with greens and vegetables"
+      },
+      {
+        "id": "1001005197",
+        "alt": "Dessert with a chocolate drizzle"
+      },
+      {
+        "id": "1001341273",
+        "alt": "Fresh mushrooms on a blue surface"
+      }
+    ]
+  },
+  "hotel": {
+    "aliases": [
+      "hotel",
+      "hotels",
+      "lodging",
+      "guesthouse",
+      "hospitality",
+      "motel",
+      "hostel",
+      "accommodation"
+    ],
+    "photos": [
+      {
+        "id": "1001358769",
+        "alt": "Two beds with white linens and a wood headboard"
+      },
+      {
+        "id": "1000978635",
+        "alt": "Illuminated hotel corridor"
+      },
+      {
+        "id": "1001341214",
+        "alt": "Hallway with warm lighting"
+      }
+    ]
+  },
+  "travel": {
+    "aliases": [
+      "travel",
+      "tour",
+      "tours",
+      "tourism",
+      "tourist",
+      "holiday",
+      "vacation",
+      "beach",
+      "resort",
+      "trips",
+      "adventure",
+      "trekking",
+      "landscape",
+      "nature"
+    ],
+    "photos": [
+      {
+        "id": "39148138",
+        "alt": "Turquoise sea along a mountainous coastline"
+      },
+      {
+        "id": "1000392204",
+        "alt": "Green hills and a winding country path"
+      },
+      {
+        "id": "105447389",
+        "alt": "Ocean and rocky coastline beneath a clear sky"
+      },
+      {
+        "id": "1000392226",
+        "alt": "River winding past a town"
+      }
+    ]
+  },
+  "fitness": {
+    "aliases": [
+      "gym",
+      "fitness",
+      "exercise",
+      "workout",
+      "weights",
+      "personal trainer",
+      "bodybuilding"
+    ],
+    "photos": [
+      {
+        "id": "1001341401",
+        "alt": "A pair of dumbbells"
+      },
+      {
+        "id": "1001536649",
+        "alt": "Athlete exercising with suspension straps"
+      },
+      {
+        "id": "1000903235",
+        "alt": "Gymnast training on rings"
+      }
+    ]
+  },
+  "technology": {
+    "aliases": [
+      "laptop",
+      "computer",
+      "saas",
+      "technology",
+      "tech",
+      "software",
+      "web development",
+      "web design",
+      "digital",
+      "developer",
+      "programming",
+      "coding",
+      "electronics",
+      "ai",
+      "it services",
+      "marketing",
+      "freelance",
+      "portfolio"
+    ],
+    "photos": [
+      {
+        "id": "1000977495",
+        "alt": "Desktop monitor, keyboard and mouse"
+      },
+      {
+        "id": "1000976893",
+        "alt": "Laptop on a minimalist desk"
+      },
+      {
+        "id": "1001006279",
+        "alt": "Person working at a laptop"
+      }
+    ]
+  },
+  "interiors": {
+    "aliases": [
+      "furniture",
+      "interior design",
+      "interiors",
+      "decor",
+      "home decor",
+      "living room"
+    ],
+    "photos": [
+      {
+        "id": "1000046240",
+        "alt": "Wooden cabinet and books against a pale wall"
+      },
+      {
+        "id": "1000977932",
+        "alt": "Chairs and tables in a sunlit interior"
+      },
+      {
+        "id": "148932502",
+        "alt": "Carved wooden chair"
+      }
+    ]
+  },
+  "property": {
+    "aliases": [
+      "real estate",
+      "property",
+      "properties",
+      "apartment",
+      "apartments",
+      "realty",
+      "house",
+      "houses",
+      "housing",
+      "construction",
+      "architecture"
+    ],
+    "photos": [
+      {
+        "id": "1001156882",
+        "alt": "Brick apartment buildings against the city skyline"
+      },
+      {
+        "id": "1001340745",
+        "alt": "A house with red window trim"
+      },
+      {
+        "id": "1000046240",
+        "alt": "Wooden cabinet and books against a pale wall"
+      },
+      {
+        "id": "1000977932",
+        "alt": "Chairs and tables in a sunlit interior"
+      }
+    ]
+  },
+  "office": {
+    "aliases": [
+      "finance",
+      "financial",
+      "consulting",
+      "consultancy",
+      "business services",
+      "corporate",
+      "office",
+      "law",
+      "legal",
+      "insurance",
+      "banking",
+      "accounting"
+    ],
+    "photos": [
+      {
+        "id": "1001341362",
+        "alt": "Glass windows between stone columns"
+      },
+      {
+        "id": "1001359432",
+        "alt": "Office building facade"
+      },
+      {
+        "id": "1000977495",
+        "alt": "Desktop monitor, keyboard and mouse"
+      }
+    ]
+  },
+  "education": {
+    "aliases": [
+      "school",
+      "teacher",
+      "tutor",
+      "coaching",
+      "university",
+      "education",
+      "college",
+      "courses",
+      "learning",
+      "academic",
+      "academy",
+      "training",
+      "books",
+      "bookstore",
+      "library"
+    ],
+    "photos": [
+      {
+        "id": "1001023549",
+        "alt": "Pages fanning out from an open book"
+      },
+      {
+        "id": "1001004379",
+        "alt": "Chalkboard and chalk in a classroom"
+      },
+      {
+        "id": "1001159226",
+        "alt": "Two leather-bound books"
+      }
+    ]
+  },
+  "health": {
+    "aliases": [
+      "medical",
+      "health",
+      "healthcare",
+      "clinic",
+      "hospital",
+      "doctor",
+      "medicine",
+      "dentistry",
+      "dental",
+      "dentist",
+      "pharmacy",
+      "laboratory"
+    ],
+    "photos": [
+      {
+        "id": "1001341104",
+        "alt": "Microscope lenses in a laboratory"
+      },
+      {
+        "id": "1000977887",
+        "alt": "Sample tubes with red caps"
+      },
+      {
+        "id": "1001341397",
+        "alt": "Medical bed and crib"
+      }
+    ]
+  },
+  "beauty": {
+    "aliases": [
+      "makeup",
+      "cosmetics",
+      "skincare",
+      "salon",
+      "wellness",
+      "beauty",
+      "spa",
+      "perfume",
+      "haircare"
+    ],
+    "photos": [
+      {
+        "id": "1000706297",
+        "alt": "Two decorative bottles on a wooden tray"
+      },
+      {
+        "id": "46646340",
+        "alt": "Pink lotus flower"
+      },
+      {
+        "id": "1000571317",
+        "alt": "White orchids in soft light"
+      }
+    ]
+  },
+  "automotive": {
+    "aliases": [
+      "auto",
+      "car",
+      "cars",
+      "automotive",
+      "automobile",
+      "vehicle",
+      "garage",
+      "vehicles"
+    ],
+    "photos": [
+      {
+        "id": "1001260315",
+        "alt": "White classic car with chrome trim"
+      },
+      {
+        "id": "200695437",
+        "alt": "Two vintage cars on grass"
+      }
+    ]
+  },
+  "wedding": {
+    "aliases": [
+      "wedding",
+      "weddings",
+      "bridal",
+      "wedding planner"
+    ],
+    "photos": [
+      {
+        "id": "1001345394",
+        "alt": "Two wedding rings on a wooden surface"
+      },
+      {
+        "id": "1001541723",
+        "alt": "An arrangement of pink, coral and white roses"
+      },
+      {
+        "id": "1000571317",
+        "alt": "White orchids in soft light"
+      }
+    ]
+  },
+  "fashion": {
+    "aliases": [
+      "clothing",
+      "fashion",
+      "clothes",
+      "apparel",
+      "boutique",
+      "wear",
+      "menswear",
+      "womenswear"
+    ],
+    "photos": [
+      {
+        "id": "1001260693",
+        "alt": "A person wearing a cap and knit sleeves"
+      },
+      {
+        "id": "1001260573",
+        "alt": "A person in a red top with a camera"
+      },
+      {
+        "id": "1001341622",
+        "alt": "Green canvas sneakers on grass"
+      }
+    ]
+  },
+  "shoes": {
+    "aliases": [
+      "shoes",
+      "sneakers",
+      "footwear",
+      "boots"
+    ],
+    "photos": [
+      {
+        "id": "1001341622",
+        "alt": "Green canvas sneakers on grass"
+      },
+      {
+        "id": "1001157974",
+        "alt": "A hiking boot on a rocky trail"
+      }
+    ]
+  },
+  "music": {
+    "aliases": [
+      "music",
+      "guitar",
+      "musician",
+      "recording studio",
+      "podcast"
+    ],
+    "photos": [
+      {
+        "id": "24483704",
+        "alt": "Close view of a guitar neck"
+      },
+      {
+        "id": "1001263322",
+        "alt": "Close-up of a microphone grille"
+      }
+    ]
+  },
+  "general": {
+    "aliases": [],
+    "photos": [
+      {
+        "id": "1000977158",
+        "alt": "A wire sphere and its reflection"
+      },
+      {
+        "id": "1000977159",
+        "alt": "Water droplets on a blue surface"
+      },
+      {
+        "id": "1001360079",
+        "alt": "Repeating geometric pattern in a metal mesh"
+      }
+    ]
+  }
+}
