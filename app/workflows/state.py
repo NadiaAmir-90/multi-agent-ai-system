@@ -163,3 +163,13 @@ class WebsiteBuilderState(TypedDict, total=False):
     generation_validated: bool
     generated_website: dict[str, Any]
     qa_report: dict[str, Any]
+
+    global_design_system: dict[str, Any]
+    design_plan_key: str
+    page_id: str
+    page_spec: dict[str, Any]
+    page_tasks: Annotated[dict[str, dict[str, Any]], merge_dicts]
+    page_usage: Annotated[dict[str, dict[str, Any]], merge_dicts]
+    failed_page_tasks: list[str]
+    pending_page_tasks: list[str]
+    style_overrides: dict[str, dict[str, str]]

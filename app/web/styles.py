@@ -1,13 +1,13 @@
 """Apply a small, typed style vocabulary to an existing site. No agent calls."""
 
+from copy import deepcopy
 from pathlib import Path
 import re
 import json
 from app.agents.execution_agents.website_generator import render_website
 from app.agents.execution_agents.qa import inspect_website
 from app.workflows.intake import Brief
-
-FONTS = ("Georgia", "Arial", "Verdana", "Tahoma", "Garamond", "Helvetica")
+from app.renderer.theme import FONTS
 
 
 def parse_style(text):
@@ -40,13 +40,14 @@ def restyle(job, doc, target, text):
     if registry.get(target, {}).get("kind") != "text":
         raise ValueError("Select an editable text element.")
     change = parse_style(text)
-    overrides = job.setdefault("_styles", {})
+    overrides = deepcopy(job.get("_styles", {}))
     if change:
         overrides.setdefault(target, {}).update(change)
     else:
         overrides.pop(target, None)
     state = dict(
         doc,
+        style_overrides=overrides,
         business_id=job["id"],
         business_information=Brief(**job["brief"]).information(),
         generation_validated=True,
@@ -59,13 +60,13 @@ def restyle(job, doc, target, text):
         != registry
     ):
         raise ValueError("The element list has changed. Rebuild before editing.")
-    with (root / "assets/css/styles.css").open("a", encoding="utf-8") as out:
-        for key, values in overrides.items():
-            css = ";".join(f"{k}:{v}" for k, v in values.items())
-            out.write(f"\n#el-{key}{{{css}}}\n")
     report = inspect_website(state)
     if not report.passed:
         raise ValueError(
             "The edit failed quality checks. Your original site is unchanged."
         )
-    job.update(_directory=site["directory"], qa=report.model_dump(mode="json"))
+    job.update(
+        _styles=overrides,
+        _directory=site["directory"],
+        qa=report.model_dump(mode="json"),
+    )

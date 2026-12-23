@@ -14,6 +14,8 @@ instead of inventing them.
 
 async def content_agent(context):
 
+    if context.get("page_task"):
+        return await generate(context, PROMPT, ContentOutput)
     if not context.get("sitemap"):
         return await generate(
             context,

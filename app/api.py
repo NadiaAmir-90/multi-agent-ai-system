@@ -1,46 +1,55 @@
-"""One local studio process. Run from the repository root with uvicorn app.api:app."""
+"""HTTP endpoints for Website Studio. Start with python -m app.studio."""
 
 import asyncio
 import io
-import json
 import logging
 import os
-import re
+import time
+from filelock import Timeout
 import secrets
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
 from zipfile import ZIP_DEFLATED, ZipFile
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.responses import FileResponse
+from app.database import projects
+from app.web import versions
+from app.utils.usage import project_usage
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, ConfigDict
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.web import demo
+from app.web.checks import report, Report
 from app.web.styles import restyle
-from app.workflows.plan import plan, TASKS, DEMO
-from app.web.runner import connect, run_live
-from app.workflows.context_builder import to_dict
-from app.workflows.intake import Brief, understand
+from app.workflows.plan import plan
+from app.web.runner import connect
+from app.web.jobs import execute, say
+from app.web.store import (
+    STORE,
+    TOKEN,
+    read,
+    discard_submission,
+    document,
+    save,
+    project_lock,
+    recover_if_abandoned,
+)
+from app.web.contracts import (
+    Message,
+    Decision,
+    Style,
+    Rollback,
+    Project,
+    Session,
+    Health,
+    TaskInfo,
+)
 
 load_dotenv()
-STORE = Path(".studio")
 OUT = Path("frontend/out")
-TOKEN = re.compile("[0-9a-f]{32}")
 log = logging.getLogger("uvicorn.error")
-
-
-def write(path, data):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
-
-
-def save(job):
-    write(STORE / (job["id"] + ".json"), job)
 
 
 def visible(job):
@@ -58,14 +67,19 @@ def session(request):
 
 def owned(request, pid):
     token = session(request)
-    file = STORE / (pid + ".json")
-    if not TOKEN.fullmatch(pid) or not file.is_file():
+    if not TOKEN.fullmatch(pid):
         raise HTTPException(404, "Unknown project")
-    job = json.loads(file.read_text(encoding="utf-8"))
+    try:
+        job = read(STORE, pid)
+    except FileNotFoundError:
+        raise HTTPException(404, "Unknown project") from None
     if job["_owner"] != token or job["mode"] != request.app.state.mode:
         raise HTTPException(404, "Unknown project")
-    if job["status"] == "running" and pid not in request.app.state.tasks:
-        job.update(status="error", phase="Server restarted. Resume your project.")
+    if job["status"] == "running":
+        if job.get("executor") == "celery":
+            job = recover_if_abandoned(STORE, job)
+        elif pid not in request.app.state.tasks:
+            job.update(status="error", phase="Server restarted. Resume your project.")
     return job
 
 
@@ -75,9 +89,21 @@ async def lifespan(app):
     if mode not in ("demo", "live"):
         raise RuntimeError("Choose STUDIO_MODE=demo or live")
     STORE.mkdir(mode=0o700, exist_ok=True)
+    if mode == "live":
+        await asyncio.to_thread(projects.setup)
+    executor = (
+        os.getenv("STUDIO_EXECUTOR", "celery" if mode == "live" else "local")
+        .lower()
+        .strip()
+    )
+    if executor not in ("local", "celery"):
+        raise RuntimeError("Choose STUDIO_EXECUTOR=local or celery")
+    app.state.executor = executor
     app.state.mode = mode
     app.state.tasks = {}
-    async with connect(mode == "live") as graph, local_example(app):
+    async with connect(mode == "live" and executor == "local") as graph, local_example(
+        app
+    ):
         app.state.graph = graph
         try:
             yield
@@ -104,9 +130,15 @@ async def local_example(app):
         yield
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    title="Website Studio API",
+    version="1.0.0",
+    redoc_url=None,
+    lifespan=lifespan,
+    description="Call GET /api/session first in this browser. Submit a business brief, poll its project ID and use the current revision to revise or approve branding. Only checked sites can be exported.",
+)
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver","192.168.0.231"]
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
 )
 
 
@@ -124,8 +156,9 @@ async def local_ui(request: Request, call_next):
     return response
 
 
-@app.get("/api/session")
+@app.get("/api/session", response_model=Session, tags=["Studio"])
 async def start_session(request: Request, response: Response):
+    """Start or reuse the browser session. Keep the returned cookie for all project calls."""
     if not TOKEN.fullmatch(request.cookies.get("studio", "")):
         response.set_cookie(
             "studio",
@@ -134,167 +167,95 @@ async def start_session(request: Request, response: Response):
             samesite="strict",
             max_age=2592000,
         )
-    return {"mode": app.state.mode, "pages": app.state.sample["pages"]}
+    return {
+        "mode": app.state.mode,
+        "executor": app.state.executor,
+        "pages": app.state.sample["pages"],
+    }
 
 
-class Message(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    text: str = Field(min_length=1, max_length=4000)
+@app.get("/api/health", response_model=Health, tags=["Studio"])
+async def health(response: Response):
+    """Check the selected executor. This does not contact any AI provider."""
+    state = dict(executor=app.state.executor, mode=app.state.mode, ok=True)
+    if app.state.executor == "celery":
+        from app.queueing import probe
+
+        state.update(await asyncio.to_thread(probe))
+        if not state["ok"]:
+            response.status_code = 503
+    return state
 
 
-class Decision(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    action: Literal["approve", "revise", "clarify", "resume"]
-    revision: int
-    text: str = Field(default="", max_length=2000)
+def submit(job):
+    """Reserve one revision and publish under the same cross-process lock."""
+    from app.queueing import publish
 
-
-def say(job, text, role="assistant"):
-    job["messages"].append({"role": role, "text": text})
-
-
-async def execute(job, action):
-    def progress(phase):
-        job["phase"] = phase
-        save(job)
-
+    pid = job["id"]
     try:
-        live = job["mode"] == "live"
-        if not job.get("brief"):
-            brief = await understand(job["_input"], live)
-            missing = [k for k, v in brief.model_dump().items() if not v]
-            if missing:
-                job.update(status="clarify", phase="More information needed")
-                say(
-                    job,
-                    "Please add "
-                    + ", ".join(missing)
-                    + ". Use labels such as Name: … | Niche: … | Description: …",
-                )
-                return
-            job["brief"] = brief.model_dump()
-            say(
-                job,
-                f"I have {brief.name} in {brief.niche}. "
-                + (
-                    "I’ll run the analysis agents and prepare a brand draft."
-                    if live
-                    else "I’ll prepare a sample brand draft using a local template."
-                ),
-            )
-        brief = Brief(**job["brief"])
-        progress(
-            {
-                "approve": "Planning your pages",
-                "revise": "Revising the brand",
-                "resume": "Checking saved progress",
-            }.get(action, "Analyzing your business" if live else "Preparing a demo")
-        )
-        if live:
-            result = await run_live(app.state.graph, job, brief, action, progress)
-        elif action == "approve" or (action == "resume" and job.get("_approved")):
-            result = await asyncio.to_thread(demo.build, job["id"], brief, job["brand"])
-        else:
-            result = {
-                "__interrupt__": True,
-                "brand_guidelines": demo.draft(
-                    brief, job.get("_feedback") or "", job.get("brand")
-                ),
-            }
-        if result.get("__interrupt__"):
-            brand = to_dict(result["brand_guidelines"])
-            job["_done"] = [t.agent for t in TASKS[:5]] if live else ["brand"]
-            same = job.get("brand") == brand
-            job.update(
-                status="review", phase="Brand review", brand=brand, _approved=False
-            )
-            say(
-                job,
-                ("The draft is unchanged. " if same else "")
-                + "Review the brand below. Approve it to build the site or type your changes.",
-            )
-            return
-        report = result.get("qa_report")
-        job["qa"] = report
-        if not report or not report.get("passed") or not result.get("brand_approved"):
-            workers = result.get("failed_generation_workers") or result.get(
-                "failed_workers"
-            )
-            job["_failed"] = workers or (["qa"] if report else [])
-            reason = (
-                "Workers failed: " + ", ".join(workers)
-                if workers
-                else (
-                    "Website checks failed."
-                    if report
-                    else "The workflow stopped before rendering."
-                )
-            )
-            job.update(status="error", phase=reason)
-            say(
-                job, reason + " Check your settings and the server log before retrying."
-            )
-            return
-        job["_done"] = [t.agent for t in (TASKS if live else DEMO)]
-        site = result["generated_website"]
-        write(
-            STORE / (job["id"] + ".document.json"),
-            {
-                k: to_dict(result[k])
-                for k in ("brand_guidelines", "wireframe", "generation_results")
-            },
-        )
-        job.update(
-            status="ready",
-            phase="Website ready",
-            pages=site["pages"],
-            _directory=site["directory"],
-        )
-        photos = site.get("photos", {})
-        count = len({photo["id"] for photo in photos.values()})
-        summary = (
-            f"Included {count} illustrative photo{'s' if count!=1 else ''}."
-            if count
-            else "No stock photos were included."
-        )
-        if any(photo["topic"] == "general" for photo in photos.values()):
-            summary += (
-                " Some photos are generic because a subject match was unavailable."
-            )
-        say(
-            job,
-            f"Your {len(site['pages'])} pages passed static checks. {summary} Explore the preview or download the site ZIP.",
-        )
-    except Exception as exc:
-        log.error(
-            "Project %s failed at %s (%s)", job["id"], job["phase"], type(exc).__name__
-        )
-        job.update(status="error", phase=job["phase"] + " failed")
-        say(
-            job,
-            f"{job['phase']} ({type(exc).__name__}). Check the server configuration, model access and input length, then retry.",
-        )
+        with project_lock(STORE, pid):
+            try:
+                prior = read(STORE, pid)
+            except FileNotFoundError:
+                prior = None
+            if (prior or {"revision": 0})["revision"] != job["revision"] - 1:
+                raise HTTPException(409, "Project changed. Refresh before submitting.")
+            save(STORE, job)
+            try:
+                publish(pid, job["revision"], job["_task"])
+            except Exception as exc:
+                # An ambiguous publish may still deliver. The task token invalidates it.
+                if prior:
+                    save(STORE, prior)
+                else:
+                    discard_submission(STORE, job)
+                log.error("Queue submission failed (%s)", type(exc).__name__)
+                raise HTTPException(
+                    503,
+                    "Queue unavailable. Check Redis and start the studio worker, then retry.",
+                ) from None
+    except Timeout:
+        raise HTTPException(409, "A task is already updating this project.") from None
+
+
+async def run_local(job, action):
+    try:
+        await execute(job, action, app.state.graph, STORE)
     finally:
-        save(job)
         app.state.tasks.pop(job["id"], None)
 
 
-def launch(job, action):
+async def launch(job, action):
     job["_failed"] = []
+    job.pop("_outputs", None)
     if action == "revise":
         job["_done"] = [x for x in job.get("_done", []) if x != "brand"]
     if action == "approve":
         job["_done"] = [*job.get("_done", []), "human"]
+    if action == "resume" and job.get("phase") == "Queue wait expired":
+        action = job["_action"]
+    queued = app.state.executor == "celery"
     job.update(
-        status="running", phase="Reading your message", revision=job["revision"] + 1
+        status="running",
+        phase="Waiting for a Celery worker" if queued else "Reading your message",
+        revision=job["revision"] + 1,
+        executor=app.state.executor,
+        _submitted=time.time(),
+        _started=None,
+        _action=action,
+        _task=secrets.token_hex(16),
     )
-    save(job)
-    app.state.tasks[job["id"]] = asyncio.create_task(execute(job, action))
+    if queued:
+        await asyncio.to_thread(submit, job)
+    else:
+        await asyncio.to_thread(save, STORE, job)
+        app.state.tasks[job["id"]] = asyncio.create_task(run_local(job, action))
     return visible(job)
 
 
-@app.post("/api/projects", status_code=202)
+@app.post("/api/projects", status_code=202, response_model=Project, tags=["Build"])
 async def create(request: Request, data: Message):
+    """Queue a build from one business prompt. Poll GET /api/projects/{pid} with the returned id."""
     job = dict(
         id=secrets.token_hex(16),
         _owner=session(request),
@@ -304,17 +265,49 @@ async def create(request: Request, data: Message):
         _input=[data.text],
     )
     say(job, data.text, "user")
-    return launch(job, "start")
+    return await launch(job, "start")
 
 
-@app.get("/api/projects/{pid}")
-async def status(request: Request, pid: str):
+@app.get("/api/projects/{pid}", response_model=Project, tags=["Build"])
+def status(request: Request, pid: str):
+    """Read the chat, progress, approval request, quality report and available pages."""
     return visible(owned(request, pid))
 
 
-@app.post("/api/projects/{pid}/reply", status_code=202)
+@app.get("/api/projects/{pid}/agents", response_model=Report, tags=["Build"])
+async def inspect_agents(request: Request, pid: str):
+    """Inspect saved outputs and structural checks. Verify facts separately."""
+    job = await asyncio.to_thread(owned, request, pid)
+    if job["status"] == "running":
+        raise HTTPException(409, "Wait for the current step to finish.")
+    return await asyncio.to_thread(report, job)
+
+
+@app.get("/api/projects/{pid}/task", response_model=TaskInfo, tags=["Build"])
+async def task(request: Request, pid: str):
+    """Read queue progress for this browser's current build step only."""
+    job = await asyncio.to_thread(owned, request, pid)
+    result = dict(
+        status=job["status"],
+        phase=job["phase"],
+        revision=job["revision"],
+        executor=job.get("executor", "local"),
+        submitted=job.get("_submitted"),
+        started=job.get("_started"),
+    )
+    if job.get("executor") == "celery":
+        from app.queueing import task_state
+
+        result["celery_state"] = await asyncio.to_thread(task_state, job["_task"])
+    return result
+
+
+@app.post(
+    "/api/projects/{pid}/reply", status_code=202, response_model=Project, tags=["Build"]
+)
 async def reply(request: Request, pid: str, data: Decision):
-    job = owned(request, pid)
+    """Continue a clarification, revise or approve the current draft, or resume after failure."""
+    job = await asyncio.to_thread(owned, request, pid)
     allowed = {
         "review": ["approve", "revise"],
         "clarify": ["clarify"],
@@ -338,22 +331,18 @@ async def reply(request: Request, pid: str, data: Decision):
         ),
         "user",
     )
-    return launch(job, data.action)
+    return await launch(job, data.action)
 
 
-class Style(Message):
-    revision: int
-    target: str = Field(min_length=1, max_length=500)
-
-
-@app.post("/api/projects/{pid}/style")
-async def style(request: Request, pid: str, data: Style):
+@app.post("/api/projects/{pid}/style", response_model=Project, tags=["Website"])
+def style(request: Request, pid: str, data: Style):
+    """Edit a registered text element on an approved site and run QA again."""
     job = owned(request, pid)
     if job["status"] != "ready" or job["revision"] != data.revision:
         raise HTTPException(409, "Refresh your project before editing.")
-    doc = json.loads((STORE / (pid + ".document.json")).read_text(encoding="utf-8"))
+    doc = document(STORE, job)
     try:
-        await asyncio.to_thread(restyle, job, doc, data.target, data.text)
+        restyle(job, doc, data.target, data.text)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if owned(request, pid)["revision"] != data.revision:
@@ -361,11 +350,50 @@ async def style(request: Request, pid: str, data: Style):
             409, "An edit was saved in another tab. Refresh to continue."
         )
     job["revision"] += 1
+    job["_document"] = doc
+    versions.remember(job, "style " + data.target)
     say(job, f"{data.target} · {data.text}", "user")
     scope = " on all pages" if data.target.startswith("site-") else ""
     say(job, f"Updated {data.target}{scope}. Check the preview and export when ready.")
-    save(job)
+    try:
+        with project_lock(STORE, pid):
+            if read(STORE, pid)["revision"] != data.revision:
+                raise HTTPException(409, "Refresh before editing.")
+            save(STORE, job)
+    except Timeout:
+        raise HTTPException(409, "Another change is being saved.") from None
     return visible(job)
+
+
+@app.get("/api/projects/{pid}/usage", tags=["Build"])
+def usage(request: Request, pid: str):
+    job = owned(request, pid)
+    if job["mode"] == "demo":
+        return {"summary": {}, "calls": []}
+    return project_usage(pid)
+
+
+@app.get("/api/projects/{pid}/versions", tags=["Website"])
+def version_history(request: Request, pid: str):
+    return versions.history(owned(request, pid))
+
+
+@app.post("/api/projects/{pid}/rollback", response_model=Project, tags=["Website"])
+def rollback(request: Request, pid: str, data: Rollback):
+    owned(request, pid)
+    try:
+        with project_lock(STORE, pid):
+            job = owned(request, pid)
+            if job["status"] != "ready" or job["revision"] != data.revision:
+                raise HTTPException(409, "Refresh before restoring a version.")
+            versions.restore(job, data.target_revision)
+            say(job, f"Restored revision {data.target_revision}.")
+            save(STORE, job)
+            return visible(job)
+    except Timeout:
+        raise HTTPException(409, "A change is being saved.") from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 def site_info(request, pid):
@@ -387,7 +415,14 @@ def files(site, metadata=False):
         p.relative_to(root).as_posix() for p in (root / "assets/images").glob("*.webp")
     )
     if metadata:
-        names.extend(["data/elements.json", "data/website.json", "data/photos.json"])
+        names.extend(
+            [
+                "data/elements.json",
+                "data/website.json",
+                "data/photos.json",
+                "data/design.json",
+            ]
+        )
     return {
         name: root / name
         for name in names
@@ -395,8 +430,9 @@ def files(site, metadata=False):
     }
 
 
-@app.get("/api/sites/{pid}/{asset:path}")
-async def preview(request: Request, pid: str, asset: str):
+@app.get("/api/sites/{pid}/{asset:path}", tags=["Website"], response_class=FileResponse)
+def preview(request: Request, pid: str, asset: str):
+    """Serve one HTML, CSS or image file from the current checked build."""
     path = files(site_info(request, pid)).get(asset)
     if not path:
         raise HTTPException(404)
@@ -409,11 +445,23 @@ async def preview(request: Request, pid: str, asset: str):
     )
 
 
-@app.get("/api/projects/{pid}/download")
+@app.get(
+    "/api/projects/{pid}/download",
+    tags=["Website"],
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/zip": {"schema": {"type": "string", "format": "binary"}}
+            }
+        }
+    },
+)
 async def download(request: Request, pid: str):
+    """Export the checked site and its element and photo manifests as a ZIP."""
     if pid == "example":
         raise HTTPException(404)
-    contents = files(site_info(request, pid), True)
+    contents = files(await asyncio.to_thread(site_info, request, pid), True)
 
     def package():
         stream = io.BytesIO()

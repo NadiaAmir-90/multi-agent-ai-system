@@ -10,6 +10,9 @@ from urllib.parse import unquote, urlsplit
 
 from app.renderer.stock import resolve_assets, check_file
 from app.schemas.content_schema import ContentOutput
+from app.schemas.design_schema import DesignOutput
+from app.renderer.theme import stylesheet
+from app.utils.usage import metered
 from app.schemas.image_schema import ImageOutput
 from app.schemas.qa_schema import QAReport
 from app.schemas.wireframe_schema import WireframeOutput
@@ -154,6 +157,30 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
     except json.JSONDecodeError:
         report.errors.append("Invalid website manifest")
     css = _read(root, "assets/css/styles.css", report)
+    system = DesignOutput.model_validate(results["design"]).design_system
+    if (
+        state.get("global_design_system")
+        and system.model_dump(mode="json") != state["global_design_system"]
+    ):
+        report.errors.append("Design tokens diverged from the shared plan")
+    if css != stylesheet(system, state.get("style_overrides")):
+        report.errors.append(
+            "Shared colors, typography, button, width or responsive CSS changed"
+        )
+    try:
+        if json.loads(_read(root, "data/design.json", report)) != system.model_dump(
+            mode="json"
+        ):
+            report.errors.append("Incorrect design manifest")
+        registry = json.loads(_read(root, "data/elements.json", report))
+        if not isinstance(registry, dict) or not all(
+            isinstance(v, dict) for v in registry.values()
+        ):
+            raise ValueError
+    except ValueError:
+        registry = {}
+        report.errors.append("Invalid design or element manifest")
+    shared = {}
     if not re.search(
         r"@media\s*\(max-width:[^)]*\).*?grid-template-columns:\s*1fr", css, re.S
     ):
@@ -167,6 +194,12 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
         html = _read(root, name, report)
         if html:
             pages[name] = Page(html)
+            for tag in ("header", "footer"):
+                matches = re.findall(rf"<{tag}\b.*?</{tag}>", html, re.S)
+                if len(matches) == 1:
+                    fragment = matches[0].replace(' aria-current="page"', "")
+                    if shared.setdefault(tag, fragment) != fragment:
+                        report.errors.append(f"{name}: Inconsistent {tag}")
         else:
             report.errors.append(f"Empty or missing page: {name}")
     report.pages_checked = len(pages)
@@ -181,6 +214,30 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
         def error(message):
             report.errors.append(f"{name}: {message}")
 
+        if any(len(tags[t]) > 1 for t in ("header", "footer", "main", "title")):
+            error("Duplicate shared component")
+        if (
+            tags["style"]
+            or any("style" in a for group in tags.values() for a in group)
+            or sum(
+                "stylesheet" in a.get("rel", "").lower().split() for a in tags["link"]
+            )
+            != 1
+        ):
+            error("Conflicting page styles")
+        observed = {
+            a["data-element-id"]
+            for group in tags.values()
+            for a in group
+            if "data-element-id" in a
+        }
+        expected_ids = {
+            key for key, meta in registry.items() if meta.get("page") in (pid, "site")
+        }
+        if observed != expected_ids or any(
+            page.ids["el-" + key] != 1 for key in observed
+        ):
+            error("Editable element manifest mismatch")
         for tag in ("header", "nav", "main", "footer", "title"):
             if not tags[tag]:
                 error(f"Missing {tag}")
@@ -255,6 +312,7 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
     return report
 
 
+@metered("qa")
 async def qa_agent(state: WebsiteBuilderState) -> WebsiteBuilderState:
     report = await asyncio.to_thread(inspect_website, state)
     return {"qa_report": report.model_dump(mode="json")}

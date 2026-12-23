@@ -21,9 +21,10 @@ TASKS = (
     Task("brand", "Brand guidelines", ("audience", "competitor", "seo")),
     Task("human", "Your approval", ("brand",)),
     Task("wireframe", "Page wireframes", ("human",)),
-    Task("content", "Website copy", ("wireframe",)),
-    Task("design", "Design", ("wireframe",)),
-    Task("image", "Image plan", ("wireframe",)),
+    Task("global_design", "Shared design system", ("wireframe",)),
+    Task("content", "Website copy", ("global_design",)),
+    Task("design", "Design", ("global_design",)),
+    Task("image", "Image plan", ("global_design",)),
     Task("render", "Source photos and render HTML", ("content", "design", "image")),
     Task("qa", "Quality checks", ("render",)),
 )
@@ -80,6 +81,8 @@ def track(job, node, update):
             done.discard("brand")
     if node == "wireframe":
         done.add("wireframe")
+    if node == "global_design" or update.get("global_design_system"):
+        done.add("global_design")
     if node == "website_generation":
         done.update(
             k

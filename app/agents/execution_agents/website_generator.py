@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.renderer.components import Elements, header, footer, section
-from app.renderer import components
+from app.renderer.theme import stylesheet
 from app.renderer.stock import resolve_assets, source_photos
 from app.schemas.content_schema import ContentOutput
 from app.schemas.design_schema import DesignOutput
@@ -36,20 +36,6 @@ def _routes(pages):
         used.add(slug)
         routes[page.page_id] = slug + ".html"
     return routes
-
-
-def _css(system):
-    def font(name):
-        return '"' + re.sub(r"[^\w -]", "", name) + '"'
-
-    c = system.palette
-    return (
-        f":root{{--paper:{c.background};--ink:{c.text};--primary:{c.primary};--on:{c.on_primary};--accent:{c.accent};"
-        f"--title:{font(system.heading_font)};--body:{font(system.body_font)};"
-        f"--size:{max(16,min(20,system.body_size_px))}px;--headline:{max(48,min(72,system.heading_size_px))}px;"
-        f"--limit:{max(1040,min(1240,system.max_width_px))}px;--radius:{min(14,min(system.radius_scale_px))}px}}\n"
-        + Path(components.__file__).with_name("site.css").read_text(encoding="utf-8")
-    )
 
 
 def render_website(
@@ -118,7 +104,11 @@ def render_website(
             break
         if pid not in selected and pid not in secondary:
             menu.append((pid, label))
-    files = {"assets/css/styles.css": _css(design.design_system)}
+    files = {
+        "assets/css/styles.css": stylesheet(
+            design.design_system, state.get("style_overrides")
+        )
+    }
     for page in wire.page_wireframes:
         meta = metadata[page.page_id]
         hero = routes[page.page_id] == "index.html" and bool(
@@ -160,6 +150,7 @@ def render_website(
         },
         assets={key: src for key, (src, _) in sources.items()},
     )
+    files["data/design.json"] = design.design_system.model_dump_json(indent=2)
     files["data/website.json"] = json.dumps(manifest, ensure_ascii=False, indent=2)
     files["data/elements.json"] = json.dumps(ids.rows, ensure_ascii=False, indent=2)
     files["data/photos.json"] = json.dumps(photos, ensure_ascii=False, indent=2)

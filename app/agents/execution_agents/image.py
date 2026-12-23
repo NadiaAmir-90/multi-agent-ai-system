@@ -14,15 +14,17 @@ async def image_agent(context: dict[str, Any]) -> ImageOutput:
         for section in page.get("sections", [])
         for spec in section.get("image_requirements", [])
     }
+    if context.get("page_task") and not requested:
+        return ImageOutput(assets=[])
     try:
         result = await generate(context, IMAGE_SYSTEM_PROMPT, ImageOutput)
     except ValueError:
-        if not requested:
+        if context.get("page_task") or not requested:
             raise
         result = ImageOutput(assets=[])
     if any(asset.source != "placeholder" for asset in result.assets):
         raise ValueError("No verified image sources were provided.")
-    if not requested:
+    if context.get("page_task") or not requested:
         return result
     by_id = {(a.page_id, a.section_id, a.asset_id): a for a in result.assets}
     assets = []

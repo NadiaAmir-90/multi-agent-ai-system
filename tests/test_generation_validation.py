@@ -5,7 +5,7 @@ from app.workflows import website_generation as graph
 from app.workflows.generation_validation import SCHEMAS, validate_generation_outputs
 
 
-from generation_fixture import SiteFixture
+from generation_fixture import SiteFixture, mock_plan
 
 
 class GenerationValidation(SiteFixture, unittest.IsolatedAsyncioTestCase):
@@ -13,6 +13,7 @@ class GenerationValidation(SiteFixture, unittest.IsolatedAsyncioTestCase):
         self.prepare_site()
         self.models = {n: schema.model_validate(self.results[n]) for n, schema in SCHEMAS.items()}
         self.agents = {n: AsyncMock(return_value=m) for n, m in self.models.items()}
+        self.planner = mock_plan(self)
         self.enterContext(patch.dict(graph.AGENT_REGISTRY, self.agents))
 
     def check(self):

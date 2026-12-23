@@ -47,7 +47,7 @@ async def _request_page(context: dict[str, Any], prompt: str, schema: type[Outpu
                     and p.get("page_id") == page["page_id"]
                 ]
 
-                if len(matches) != 1:
+                if len(matches) != 1 or (context.get("page_task") and len(rows) != 1):
                     raise ValueError("Expected exactly one matching page")
 
                 if content:
@@ -81,6 +81,8 @@ from app.schemas.design_schema import DesignOutput
 
 async def generate(context, prompt, schema):
 
+    if context.get("page_task"):
+        return await _request_page(context, prompt, schema)
     if schema not in (ContentOutput, DesignOutput) or not context.get("sitemap"):
         return await _request_page(context, prompt, schema)
 

@@ -171,3 +171,49 @@ def build_generation_contexts(state: WebsiteBuilderState) -> dict:
         worker: _context(state, wireframe, shared, worker)
         for worker in ("content", "design", "image")
     }
+
+
+def page_contexts(state):
+    """Yield isolated role-specific data. Do not replicate research reports across pages."""
+    from copy import deepcopy
+
+    wire = _wireframe(state)
+    shared = _shared(state, wire)
+    shared["sitemap"] = [
+        _pick(p, "page_id", "page_name", "url_slug") for p in wire["sitemap"]
+    ]
+    for page in wire["page_wireframes"]:
+        single = {**wire, "page_wireframes": [page]}
+        for role in ("content", "design", "image"):
+            ctx = _context({}, single, shared, role)
+            for key in (
+                "niche_analysis",
+                "competitor_analysis",
+                "audience_analysis",
+                "seo_analysis",
+                "assumptions",
+            ):
+                ctx.pop(key, None)
+            # An empty image plan still belongs to a particular page.
+            if not ctx["pages"]:
+                ctx["pages"] = [
+                    {
+                        **_pick(page, "page_id", "page_name", "page_purpose"),
+                        "sections": [],
+                    }
+                ]
+            if role == "content":
+                sections = {s["section_id"]: s for s in page["sections"]}
+                for item in ctx["pages"][0]["sections"]:
+                    spec = sections[item["section_id"]]
+                    item["images"] = [
+                        _pick(a, "asset_id", "purpose")
+                        for a in spec["image_requirements"]
+                    ]
+            ctx.update(
+                page_task=True,
+                sitemap=shared["sitemap"],
+                global_elements=shared["global_elements"],
+                global_design_system=state["global_design_system"],
+            )
+            yield page, role, deepcopy(ctx)

@@ -9,9 +9,15 @@ from app.agents.execution_agents.content import content_agent
 from app.agents.execution_agents.design import design_agent
 from app.agents.execution_agents.image import image_agent
 from app.workflows.context_builder import build_generation_contexts
-from app.workflows.generation_validation import MAX_ATTEMPTS, validate_generation_outputs
+from app.workflows.generation_validation import MAX_ATTEMPTS
+from app.agents.execution_agents.global_design import global_design
+from app.workflows.page_generation import (
+    dispatch_pages,
+    run_leaf,
+    collect_pages,
+    validate_site,
+)
 from app.workflows.state import WebsiteBuilderState
-
 
 GENERATION_WORKERS = ("content", "design", "image")
 GenerationAgent = Callable[[dict[str, Any]], Awaitable[BaseModel]]
@@ -86,7 +92,8 @@ def collect_generation_results(state: WebsiteBuilderState) -> WebsiteBuilderStat
     results = state.get("generation_results", {})
     errors = state.get("generation_errors", {})
     pending = [
-        name for name in GENERATION_WORKERS
+        name
+        for name in GENERATION_WORKERS
         if name not in results or errors.get(name) is not None
     ]
     return {"pending_generation_workers": pending}
@@ -115,17 +122,28 @@ def build_generation_round():
     return graph.compile()
 
 
-def _after_validation(state: WebsiteBuilderState) -> list[Send] | str:
-    if state["pending_generation_workers"]:
-        return dispatch_generation_agents(state)
-    return END
+async def page_worker(state: WebsiteBuilderState):
+    return await run_leaf(state, AGENT_REGISTRY)
+
+
+def _after_validation(state: WebsiteBuilderState):
+    return dispatch_pages(state) if state["pending_page_tasks"] else END
 
 
 def build_generation_graph():
-    graph = _generation_builder()
-    graph.add_node("validate_generation_outputs", validate_generation_outputs)
-    graph.add_edge("collect_generation_results", "validate_generation_outputs")
+    """The manager's checkpointed generation subgraph. The parent owns render and QA."""
+    graph = StateGraph(WebsiteBuilderState)
+    graph.add_node("global_design", global_design)
+    graph.add_node("page_worker", page_worker)
+    graph.add_node("collect_pages", collect_pages)
+    graph.add_node("validate_generation_outputs", validate_site)
+    graph.add_edge(START, "global_design")
     graph.add_conditional_edges(
-        "validate_generation_outputs", _after_validation, ["generation_worker", END]
+        "global_design", dispatch_pages, ["page_worker", "collect_pages"]
+    )
+    graph.add_edge("page_worker", "collect_pages")
+    graph.add_edge("collect_pages", "validate_generation_outputs")
+    graph.add_conditional_edges(
+        "validate_generation_outputs", _after_validation, ["page_worker", END]
     )
     return graph.compile()

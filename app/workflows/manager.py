@@ -89,6 +89,7 @@
 
 
 
+from app.utils.usage import metered
 from typing import Any
 
 from langgraph.graph import StateGraph, START, END
@@ -302,6 +303,7 @@ async def save_agent_result(
 # NODE 1: NICHE ANALYSIS + CACHE CHECK
 # =====================================================
 
+@metered("niche")
 async def analysis_node(state: WebsiteBuilderState):
 
     business_id = state["business_id"]
@@ -434,6 +436,7 @@ def make_worker_sends(state: WebsiteBuilderState):
             "analysis_worker",
             {
                 "worker_name": worker_name,
+                "worker_attempts": {worker_name: state.get("worker_attempts", {}).get(worker_name, 0)},
 
                 "business_id": state["business_id"],
 
@@ -477,6 +480,7 @@ def dispatch_workers(state: WebsiteBuilderState):
 # NODE 3: SHARED ANALYSIS WORKER
 # =====================================================
 
+@metered(None)
 async def analysis_worker(state: WebsiteBuilderState):
 
     worker_name = state["worker_name"]
@@ -808,6 +812,7 @@ def route_after_brand_approval(state: WebsiteBuilderState):
 # NODE 9: BRAND GUIDELINES + CACHE
 # =====================================================
 
+@metered("brand")
 async def brand_node(state: WebsiteBuilderState):
 
     business_id = state["business_id"]
@@ -868,6 +873,7 @@ async def brand_node(state: WebsiteBuilderState):
 # NODE 10: WIREFRAME + CACHE
 # =====================================================
 
+@metered("wireframe")
 async def wireframe_node(state: WebsiteBuilderState):
 
     business_id = state["business_id"]
@@ -972,6 +978,15 @@ async def resume_build(graph, config, business_id: str):
     if state.get("qa_report") and not state["qa_report"]["passed"] and state.get("generation_validated"):
         updated = await graph.aupdate_state(config, {"generation_validated": True}, as_node="website_generation")
         return await graph.ainvoke(None,config=updated)
+    if state.get("failed_page_tasks") and state.get("brand_approved"):
+        # Reset the budget of exhausted leaves only. Keep cumulative provider attribution.
+        resets = {key: {**state["page_tasks"][key], "round_attempt": 0}
+                  for key in state["failed_page_tasks"]}
+        updated = await graph.aupdate_state(config, {
+            "page_tasks": resets, "failed_page_tasks": [], "generation_error": None,
+            "generation_validated": False,
+        }, as_node="wireframe")
+        return await graph.ainvoke(None, config=updated)
     failed = state.get("failed_generation_workers", [])
     workers = {"design", "content", "image"}
     if (state.get("generation_error") and state.get("brand_approved")

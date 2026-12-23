@@ -7,7 +7,7 @@ from uuid import uuid4
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import START, END, StateGraph
 
-from generation_fixture import SiteFixture
+from generation_fixture import SiteFixture, mock_plan
 from app.workflows.manager import builder, resume_build
 from app.workflows.state import WebsiteBuilderState
 from app.workflows.generation_validation import SCHEMAS
@@ -29,6 +29,7 @@ class ManagerIntegration(SiteFixture, unittest.IsolatedAsyncioTestCase):
         self.graph = builder.compile(checkpointer=saver)
         self.agents = {name: AsyncMock(return_value=schema.model_validate(self.results[name]))
                        for name, schema in SCHEMAS.items()}
+        self.planner = mock_plan(self)
         self.enterContext(patch.dict(AGENT_REGISTRY, self.agents))
         self.root = Path.cwd() / f"manager-test-{uuid4().hex}"
         self.root.mkdir()
@@ -64,3 +65,15 @@ class ManagerIntegration(SiteFixture, unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await resume_build(self.graph, self.config, "test")
         self.render.assert_not_called()
+
+    async def test_resume_failed_leaf_only(self):
+        self.agents["image"].side_effect = RuntimeError("private")
+        failed = await resume_build(self.graph, self.config, "test")
+        self.assertEqual(failed["failed_page_tasks"], ["image:home"])
+        self.agents["image"].side_effect = None
+        result = await resume_build(self.graph, self.config, "test")
+        self.assertTrue(result["qa_report"]["passed"])
+        self.assertEqual(self.agents["image"].await_count, 4)
+        self.agents["content"].assert_awaited_once()
+        self.agents["design"].assert_awaited_once()
+        self.planner.assert_awaited_once()

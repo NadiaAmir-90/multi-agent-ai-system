@@ -268,6 +268,7 @@
 
 
 import argparse
+from app.utils.usage import project_scope
 import asyncio
 import json
 from uuid import uuid4
@@ -317,6 +318,12 @@ async def main(resume_thread=None):
 
     business_id = "rupa-bangles-001"
 
+    thread_id = resume_thread or f"{business_id}-build-{uuid4().hex[:8]}"
+    async with project_scope(business_id, thread_id):
+        await run_build(business_id, thread_id, resume_thread)
+
+
+async def run_build(business_id, thread_id, resume_thread):
     business_information = """
     Business Name: Rupa Bangles
 
@@ -376,9 +383,7 @@ async def main(resume_thread=None):
         #
         # Keep this same ID when resuming human approval.
 
-        thread_id = resume_thread or (
-            f"{business_id}-build-{uuid4().hex[:8]}"
-        )
+
 
         config = {
             "configurable": {

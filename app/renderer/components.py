@@ -4,6 +4,7 @@ import re
 from html import escape as esc
 from hashlib import sha256
 
+
 def safe(value):
     if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", value):
         return value
@@ -108,7 +109,11 @@ def section(pid, copy, layout, assets, sources, routes, ids, hero):
         f'<div class="media">{"".join(media)}</div>' if media else ""
     )
     grid = "answers" if "faq" in sid.lower() else "cards"
-    more = f'<div class="{grid}">{"".join(cards)}</div>' if cards else ""
+    more = (
+        f'<div class="{grid}" data-columns="{min(4,layout.desktop_columns)}" data-mobile="{min(2,layout.mobile_columns)}">{"".join(cards)}</div>'
+        if cards
+        else ""
+    )
     return (
         f'<section class="{variant}" id="{esc(sid)}" data-layout="{esc(layout.layout_type)}">'
         f'<div class="wrap"><div class="{"split" if text and media else "stack"}">{body}</div>{more}</div></section>'

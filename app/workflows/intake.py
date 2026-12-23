@@ -1,6 +1,7 @@
 """Manager intake at the web boundary. The CLI can still supply business_information directly."""
 
 import re
+from app.utils.usage import metered
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -22,6 +23,7 @@ def labelled(text):
     return {key.lower(): value.strip() for key, value in zip(parts[1::2], parts[2::2])}
 
 
+@metered("intake")
 async def understand(messages, live):
     text = "\n".join(messages)
     fields = labelled(text)

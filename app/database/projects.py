@@ -1,0 +1,78 @@
+"""Durable live projects. These synchronous calls run in FastAPI's thread pool or Celery."""
+
+import os
+import psycopg
+from psycopg.types.json import Jsonb
+from app.utils.usage import setup as setup_usage
+
+
+def connection():
+    return psycopg.connect(
+        os.environ["DATABASE_URL"], prepare_threshold=None, connect_timeout=10
+    )
+
+
+def setup():
+    with connection() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(8127061)")
+        setup_usage(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS studio_projects(
+            project_id text PRIMARY KEY, revision integer NOT NULL, status text NOT NULL,
+            job jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS studio_versions(
+            project_id text REFERENCES studio_projects(project_id) ON DELETE CASCADE,
+            revision integer NOT NULL, snapshot jsonb NOT NULL, created_at timestamptz DEFAULT now(),
+            PRIMARY KEY (project_id,revision))""")
+
+
+def get(pid):
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT job FROM studio_projects WHERE project_id=%s", (pid,)
+        ).fetchone()
+        return row[0] if row else None
+
+
+def upsert(job):
+    with connection() as conn:
+        conn.execute(
+            """INSERT INTO studio_projects (project_id,revision,status,job)
+            VALUES (%s,%s,%s,%s) ON CONFLICT(project_id) DO UPDATE SET
+            revision=EXCLUDED.revision,status=EXCLUDED.status,job=EXCLUDED.job,updated_at=now()""",
+            (job["id"], job["revision"], job["status"], Jsonb(job)),
+        )
+        if job["status"] == "ready" and job.get("_version"):
+            conn.execute(
+                """INSERT INTO studio_versions(project_id,revision,snapshot)
+                VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""",
+                (job["id"], job["revision"], Jsonb(job["_version"])),
+            )
+
+
+def discard_submission(pid):
+    with connection() as conn:
+        conn.execute(
+            "DELETE FROM studio_projects WHERE project_id=%s AND status='running' AND revision=1",
+            (pid,),
+        )
+
+
+def version(pid, revision):
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT snapshot FROM studio_versions WHERE project_id=%s AND revision=%s",
+            (pid, revision),
+        ).fetchone()
+        return row[0] if row else None
+
+
+def history(pid):
+    with connection() as conn:
+        return [
+            dict(revision=r, action=a, created_at=t)
+            for r, a, t in conn.execute(
+                """SELECT revision,snapshot->>'action',created_at FROM studio_versions
+               WHERE project_id=%s ORDER BY revision""",
+                (pid,),
+            )
+        ]

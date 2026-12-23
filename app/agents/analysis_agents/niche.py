@@ -1197,17 +1197,6 @@ def extract_research_content(research_result: dict) -> str:
 
     messages = research_result.get("messages", [])
 
-    print("\n========== NICHE RESEARCH DEBUG ==========")
-
-    for index, message in enumerate(messages):
-        print(f"\nMESSAGE {index}")
-        print("TYPE:", type(message).__name__)
-        print("CONTENT:", repr(message.content))
-        print(
-            "TOOL CALLS:",
-            getattr(message, "tool_calls", None),
-        )
-
     # First, find the last non-empty AI text response.
     for message in reversed(messages):
 
@@ -1289,17 +1278,6 @@ only where it is relevant.
         structured_messages
     )
 
-    print("\n========== NICHE STRUCTURED OUTPUT DEBUG ==========")
-
-    print("\nRAW RESPONSE:")
-    print(structured_response["raw"])
-
-    print("\nPARSED RESPONSE:")
-    print(structured_response["parsed"])
-
-    print("\nPARSING ERROR:")
-    print(structured_response["parsing_error"])
-
     # --------------------------------------------------
     # RETRY ON PARSING FAILURE
     # --------------------------------------------------
@@ -1341,19 +1319,9 @@ Requirements:
             },
         ]
 
-        structured_response = await niche_structured_llm.ainvoke(
-            retry_messages
-        )
-
-        print("\n========== NICHE RETRY DEBUG ==========")
-        print("\nRETRY RAW RESPONSE:")
-        print(structured_response["raw"])
-
-        print("\nRETRY PARSED RESPONSE:")
-        print(structured_response["parsed"])
-
-        print("\nRETRY PARSING ERROR:")
-        print(structured_response["parsing_error"])
+        from app.utils.usage import agent_scope
+        with agent_scope("niche", attempt=2):
+            structured_response = await niche_structured_llm.ainvoke(retry_messages)
 
     # --------------------------------------------------
     # FINAL VALIDATION
@@ -1424,13 +1392,6 @@ Do not invent facts to satisfy the feedback.
     research_content = extract_research_content(research_result)
 
     print("\nNiche Research Completed.")
-
-    print("\n========== FINAL RESEARCH CONTENT ==========")
-    print(research_content)
-
-    # --------------------------------------------------
-    # STAGE 2: STRUCTURED NICHE ANALYSIS
-    # --------------------------------------------------
 
     print("\nGenerating Structured Niche Analysis...")
 
