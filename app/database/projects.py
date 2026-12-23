@@ -5,12 +5,10 @@ import psycopg
 from psycopg.types.json import Jsonb
 from app.utils.usage import setup as setup_usage
 
-
 def connection():
     return psycopg.connect(
         os.environ["DATABASE_URL"], prepare_threshold=None, connect_timeout=10
     )
-
 
 def setup():
     with connection() as conn:
@@ -23,7 +21,6 @@ def setup():
             project_id text REFERENCES studio_projects(project_id) ON DELETE CASCADE,
             revision integer NOT NULL, snapshot jsonb NOT NULL, created_at timestamptz DEFAULT now(),
             PRIMARY KEY (project_id,revision))""")
-
 
 def get(pid):
     with connection() as conn:
