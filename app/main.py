@@ -149,7 +149,7 @@ async def run_build(business_id, thread_id, resume_thread):
         # ---------------------------------------------
 
         if result.get("analysis_error"):
-
+            pass
 
         elif result.get("generation_error"):
             print_result("GENERATION ERRORS", result["generation_errors"])
@@ -157,7 +157,8 @@ async def run_build(business_id, thread_id, resume_thread):
             report = result["qa_report"]
             print_result("QA REPORT", report)
         else:
-           
+            pass
+
         if result.get("brand_guidelines"):
 
             print_result(
