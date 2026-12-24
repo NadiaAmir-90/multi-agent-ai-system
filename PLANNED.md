@@ -1,7 +1,7 @@
 # Multi-Agent Website Builder Architecture
+```mermaid
 flowchart TD
     Manager["Manager Agent"]
-
     subgraph Analysis["Analysis Loop"]
         Niche["Niche Analysis Agent"]
         Audience["Audience Agent"]
@@ -38,3 +38,4 @@ flowchart TD
     Manager --> Edit
     Brand -->|HITL feedback| Manager
     Brand -->|HITL approval| Wireframe
+```
