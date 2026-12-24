@@ -141,7 +141,7 @@ app = FastAPI(
     description="Call GET /api/session first in this browser. Submit a business brief, poll its project ID and use the current revision to revise or approve branding. Only checked sites can be exported.",
 )
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver","multi-agent-ai-system-1v33.onrender.com",]
 )
 
 
