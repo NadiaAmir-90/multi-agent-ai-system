@@ -284,8 +284,6 @@ def offline_workers(site, change):
 
 
 async def generate_addition(site, change):
-    from app.database.memory import evidence
-
     spec = specification(site, change)
     wire = deepcopy(site.wire)
     entry = None
@@ -330,9 +328,9 @@ async def generate_addition(site, change):
         for send in sends:
             if not have_assets and send.arg["generation_worker_name"] == "image":
                 continue
-            send.arg["generation_context"]["approved_evidence"] = evidence(
-                site, send.arg["generation_worker_name"], change.page
-            )
+            send.arg["generation_context"]["approved_evidence"] = {
+                k: site.records[k].text for k in site.scores
+            }
             todo.append(run_leaf(send.arg, workers))
         if not todo:
             break

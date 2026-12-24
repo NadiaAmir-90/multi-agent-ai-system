@@ -1,7 +1,6 @@
 """Run research, brand approval, page generation and QA in a checkpointed graph."""
 
 from app.utils.usage import metered
-import os
 from typing import Any
 
 from langgraph.graph import StateGraph, START, END
@@ -19,7 +18,7 @@ from app.graphs.execution_graphs.photo_plan import complete_photo_plan
 # Analysis agents
 from app.agents.analysis_agents.niche import niche_analyzer
 from app.agents.analysis_agents.audience import audience_analyzer
-from app.agents.analysis_agents.competitor import competitor_analyzer, competitor_from_sources
+from app.agents.analysis_agents.competitor import competitor_analyzer
 from app.agents.analysis_agents.seo import seo_analyzer
 
 # Execution agents
@@ -111,10 +110,6 @@ def serialize_result(result: Any):
     return result
 
 
-def model_version(config):
-    return config["model_name"] + ":" + os.getenv("STUDIO_STRUCTURED_MODEL", "openai/gpt-4o-mini")
-
-
 def generate_agent_input_hash(
     agent_name: str,
     input_data: dict,
@@ -127,7 +122,7 @@ def generate_agent_input_hash(
         input_data,
         prompt_version=cache_config["prompt_version"],
         schema_version=cache_config["schema_version"],
-        model_name=model_version(cache_config),
+        model_name=cache_config["model_name"],
     )
 
 
@@ -174,7 +169,7 @@ async def get_cached_agent_result(
     except Exception as error:
 
         print(
-            f"[CACHE INVALID] {agent_name}: {type(error).__name__}"
+            f"[CACHE INVALID] {agent_name}: {error}"
         )
 
         # Treat invalid cached data as a cache miss.
@@ -199,7 +194,7 @@ async def save_agent_result(
             agent_name=agent_name,
             input_hash=input_hash,
             output=result,
-            model_name=model_version(cache_config),
+            model_name=cache_config["model_name"],
             prompt_version=cache_config["prompt_version"],
         )
 
@@ -266,7 +261,6 @@ async def analysis_node(state: WebsiteBuilderState):
             revision_feedback=feedback,
         )
 
-        niche_result = NicheAnalysis.model_validate(niche_result)
         await save_agent_result(
             business_id=business_id,
             agent_name="niche",
@@ -346,11 +340,6 @@ async def analysis_node(state: WebsiteBuilderState):
 # HELPER: CREATE WORKER SEND TASKS
 # =====================================================
 
-# A fallback must accept the original role's input and return its exact schema.
-# Application startup may register an alternate implementation for each role.
-RESEARCH_FALLBACKS = {"competitor": competitor_from_sources}
-
-
 def make_worker_sends(state: WebsiteBuilderState):
 
     return [
@@ -418,12 +407,7 @@ async def analysis_worker(state: WebsiteBuilderState):
 
     try:
 
-        alternate = RESEARCH_FALLBACKS.get(worker_name)
-        if alternate and state.get("worker_attempts", {}).get(worker_name, 0) >= MAX_RETRIES:
-            result = await alternate(
-                state["niche_analysis"], revision_feedback=state.get("analysis_feedback")
-            )
-        elif worker_name == "audience":
+        if worker_name == "audience":
 
             result = await audience_analyzer(
                 state["niche_analysis"],
@@ -450,7 +434,6 @@ async def analysis_worker(state: WebsiteBuilderState):
                 f"Unknown worker name: {worker_name}"
             )
 
-        result = RESULT_MODELS[worker_name].model_validate(result)
     except Exception as error:
 
         print(
@@ -709,7 +692,6 @@ def brand_approval_node(state: WebsiteBuilderState):
         )
 
     return {
-        "business_information": decision.get("business_information", state["business_information"]),
         "brand_approved": approved,
 
         "brand_feedback": (
@@ -785,7 +767,6 @@ async def brand_node(state: WebsiteBuilderState):
             previous_brand=previous,
         )
 
-        brand_result = BrandGuidelines.model_validate(brand_result)
         await save_agent_result(
             business_id=business_id,
             agent_name="brand",
@@ -849,7 +830,6 @@ async def wireframe_node(state: WebsiteBuilderState):
                         else None
                     ),
                 )
-                wireframe_result = WireframeOutput.model_validate(wireframe_result)
                 check_requested_pages(wireframe_result, requested)
                 break
             except ValueError:

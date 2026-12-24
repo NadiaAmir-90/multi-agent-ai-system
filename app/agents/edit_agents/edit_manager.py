@@ -260,14 +260,7 @@ class Site:
         )
 
     async def retrieve(self, text, page="", preferred=()):
-        doc = self.doc
-        if self.job["mode"] == "live" and "research" not in doc:
-            from app.database.memory import summaries
-
-            doc = dict(doc, research=summaries(self.job.get("_outputs", {})))
-        self.records = retrieval.sources(
-            doc, self.job.get("_styles"), self.photos, self.job.get("_decisions")
-        )
+        self.records = retrieval.sources(self.doc, self.job.get("_styles"), self.photos)
         self.mode, self.scores = await asyncio.to_thread(
             retrieval.search, self.job, self.records, text, page, preferred
         )
@@ -303,23 +296,7 @@ class Site:
         pid = pid or (row.get("page") if row.get("page") != "site" else None)
         low = text.casefold()
         preferred = []
-        if re.search(r"\b(previous edits?|changes|decisions|edit history)\b", low):
-            actions = self.job.get("_decisions") or {}
-            preferred = [
-                "decision:" + key for key in sorted(
-                    actions, key=lambda key: actions[key]["revision"], reverse=True
-                )
-                if not pid or actions[key].get("page") == pid
-            ][:5]
-            if not preferred:
-                return self.plan(intent="question", clarification="No current edit decisions found.")
-        elif re.search(r"\b(audience|competitors?|research|positioning|keywords?)\b", low):
-            pid = None
-            role = next((name for name in ("audience", "competitor", "seo") if name in low), "niche")
-            if "keyword" in low:
-                role = "seo"
-            preferred = ["research:" + role]
-        elif re.search(r"\b(seo|meta|title|description)\b", low):
+        if re.search(r"\b(seo|meta|title|description)\b", low):
             pid = pid or self.active
             preferred = ["page:" + pid]
         elif re.search(r"\b(palette|colors?|fonts?|typography|theme)\b", low):

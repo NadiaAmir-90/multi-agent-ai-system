@@ -277,7 +277,7 @@ export default function Studio() {
           )}
         </div>
       </header>
-      {ready && <nav className="tabs">
+      <nav className="tabs">
         {["Chat", "Preview"].map((t) => (
           <button
             key={t}
@@ -290,8 +290,8 @@ export default function Studio() {
             {t}
           </button>
         ))}
-      </nav>}
-      <SplitWorkspace className={"workspace " + (ready ? tab : "Chat") + (focus || !ready ? " focus" : "")}>
+      </nav>
+      <SplitWorkspace className={"workspace " + tab + (focus ? " focus" : "")}>
         <section className="chat" id="builder-chat">
           <div className="chathead">
             <MessagesSquare size={18} />
@@ -301,8 +301,6 @@ export default function Studio() {
             </span>
             <button
               className="icon toggle"
-              hidden={!ready}
-              disabled={!ready}
               title="Toggle preview"
               aria-label="Toggle preview"
               onClick={() => setFocus(!focus)}
@@ -520,7 +518,7 @@ export default function Studio() {
             )}
           </div>
         </section>
-        {session && ready ? (
+        {session && (!job || ready) ? (
           <Preview
             key={job?.id || "example"}
             id={job?.id || "example"}

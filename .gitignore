@@ -9,8 +9,6 @@ wheels/
 # Virtual environments
 .venv
 .env
-.env.*
-!.env.example
 
 /generated_sites/
 /.studio/
@@ -18,7 +16,3 @@ wheels/
 /frontend/.next/
 /frontend/out/
 /frontend/*.tsbuildinfo
-
-# Generated files
-node_modules/
-.venv/

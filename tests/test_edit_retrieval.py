@@ -7,8 +7,6 @@ from app.web import demo, versions
 from app.graphs.execution_graphs.intake import Brief
 from test_edits import SPICE
 
-original_embed = retrieval.embed
-
 
 @unittest.skipUnless(
     os.getenv("TEST_CHECKPOINT_DSN"), "Requires a disposable PostgreSQL instance"
@@ -64,45 +62,6 @@ class LiveSearch(unittest.TestCase):
         versions.remember(job, "build")
         projects.upsert(job)
         return job
-
-    def test_semantic_ranking_and_scope_repair(self):
-        import httpx
-
-        job = self.project("River")
-        doc = job["_document"]
-        doc["research"] = {"audience": "Gift buyers selecting bangles"}
-        job["revision"] += 1
-        versions.remember(job, "research fixture")
-        projects.upsert(job, expected=1)
-        rows = retrieval.sources(doc, {}, job["_outputs"]["render"]["photos"])
-        query = "presents"
-
-        def response(url, headers, json, timeout):
-            self.assertEqual(json["dimensions"], 1536)
-            results = []
-            for index, value in enumerate(json["input"]):
-                match = value == query or "Gift buyers selecting" in value
-                vector = ([1., 0.] if match else [0., 1.]) + [0.] * 1534
-                results.append(dict(index=index, embedding=vector))
-            return httpx.Response(200, request=httpx.Request("POST", url),
-                                  json={"data": list(reversed(results))})
-
-        self.embed.side_effect = original_embed
-        with patch.object(httpx, "post", side_effect=response):
-            with projects.connection() as conn:
-                conn.execute("""UPDATE studio_edit_sources SET digest='stale', body='old'
-                    WHERE owner_hash=%s AND project_id=%s AND revision=%s
-                    AND source_id='research:audience'""", retrieval.scope(job))
-            mode, scores = retrieval.search(job, rows, query)
-            self.assertEqual(mode, "hybrid")
-            self.assertEqual(next(iter(scores)), "research:audience")
-            with self.assertRaises(PermissionError):
-                retrieval.search(dict(job, _owner="wrong"), rows, query)
-            with self.assertRaises(PermissionError):
-                retrieval.search(dict(job, revision=1), rows, query)
-            _, scores = retrieval.search(job, rows, query, "home")
-            self.assertTrue(scores)
-            self.assertTrue(all(rows[k].page == "home" for k in scores))
 
     def test_versioned_search(self):
         one, two = self.project("Sylhet"), self.project("Dhaka")

@@ -1,6 +1,5 @@
 """Bridge the web session to a single durable LangGraph thread per project."""
 
-import asyncio
 from contextlib import asynccontextmanager
 from langgraph.types import Command
 from app.graphs.execution_graphs.plan import track
@@ -55,30 +54,6 @@ def thread_id(pid):
     return "studio-" + pid
 
 
-async def dispatch(job, action, *, graph=None, brief=None, progress=None, request=None, doc=None):
-    """Select the workflow only after the service reserves the project revision."""
-    if action == "edit":
-        if job["status"] != "ready" or not doc or not request or request.revision != job["revision"]:
-            raise ValueError("Editing requires a current checked revision.")
-        from app.graphs.edit_graphs.edit import edit_graph
-
-        return await edit_graph.ainvoke(dict(job=job, doc=doc, request=request))
-
-    if action not in {"start", "clarify", "approve", "revise", "resume"} or brief is None:
-        raise ValueError("Invalid build action.")
-    if job["mode"] == "live":
-        return await run_live(graph, job, brief, action, progress)
-
-    from app.web import demo
-
-    if action == "approve" or (action == "resume" and job.get("_approved")):
-        return await asyncio.to_thread(demo.build, job["id"], brief, job["brand"])
-    return {
-        "__interrupt__": True,
-        "brand_guidelines": demo.draft(brief, job.get("_feedback") or "", job.get("brand")),
-    }
-
-
 async def run_live(graph, project, brief, action, progress):
     pid = project["id"]
     config = {"configurable": {"thread_id": thread_id(pid)}, "recursion_limit": 75}
@@ -94,14 +69,12 @@ async def run_live(graph, project, brief, action, progress):
             resume={
                 "approved": action == "approve",
                 "feedback": project.get("_feedback"),
-                "business_information": brief.information(),
             }
         )
-    last_progress = 0.0
     async for namespace, update in graph.astream(
         value, config=config, stream_mode="updates", subgraphs=True
     ):
-        if namespace and not {"global_design", "page_worker"}.intersection(update):
+        if namespace and "global_design" not in update:
             continue
         for node, delta in update.items():
             if node == "__interrupt__":
@@ -111,13 +84,6 @@ async def run_live(graph, project, brief, action, progress):
                 await progress("Revising the brand")
             elif node == "evaluate_workers" and delta.get("pending_workers"):
                 await progress("Retrying incomplete analysis")
-            elif node == "page_worker":
-                rows = project["page_tasks"]
-                completed = sum(r["status"] == "done" for r in rows.values())
-                now = asyncio.get_running_loop().time()
-                if now - last_progress >= 0.25 or completed == len(rows):
-                    await progress(f"Page tasks completed: {completed}/{len(rows)}")
-                    last_progress = now
             elif node in PHASES:
                 await progress(PHASES[node])
             elif node == "analysis_worker":

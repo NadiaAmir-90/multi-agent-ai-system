@@ -101,12 +101,6 @@ async def lifespan(app):
     )
     if executor not in ("local", "celery"):
         raise RuntimeError("Choose STUDIO_EXECUTOR=local or celery")
-    if mode == "live" and executor == "celery":
-        initialized, _ = await asyncio.to_thread(projects.readiness)
-        if not initialized:
-            from app.database.initialize import initialize
-
-            await asyncio.to_thread(initialize)
     app.state.executor = executor
     app.state.mode = mode
     app.state.tasks = {}
@@ -173,7 +167,6 @@ async def start_session(request: Request, response: Response):
             "studio",
             secrets.token_hex(16),
             httponly=True,
-            secure=os.getenv("STUDIO_SECURE_COOKIE") == "1",
             samesite="strict",
             max_age=2592000,
         )
@@ -192,18 +185,8 @@ async def health(response: Response):
         from app.background_tasks.queueing import probe
 
         state.update(await asyncio.to_thread(probe))
-    if app.state.mode == "live":
-        try:
-            database, vector = await asyncio.to_thread(projects.readiness)
-        except Exception as exc:
-            log.warning("Database readiness failed (%s)", type(exc).__name__)
-            database, vector = False, False
-        state.update(database=database, pgvector=vector)
-        state["ok"] = state["ok"] and database and (
-            vector or os.getenv("STUDIO_REQUIRE_VECTOR") != "1"
-        )
-    if not state["ok"]:
-        response.status_code = 503
+        if not state["ok"]:
+            response.status_code = 503
     return state
 
 
@@ -341,16 +324,6 @@ async def reply(request: Request, pid: str, data: Decision):
         raise HTTPException(422, "Enter your response.")
     if data.action == "clarify":
         job["_input"].append(data.text)
-    if data.action == "revise":
-        from app.graphs.execution_graphs.page_plan import revised_description
-
-        try:
-            description = revised_description(job["brief"]["description"], data.text)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        if len(description) > 4000:
-            raise HTTPException(422, "Shorten the page list or description.")
-        job["brief"]["description"] = description
     if data.action in ("revise", "approve"):
         job["_approved"] = data.action == "approve"
         job["_feedback"] = data.text if data.action == "revise" else None
@@ -408,9 +381,6 @@ def style(request: Request, pid: str, data: Style):
                 or current.get("_requests") != job.get("_requests")
             ):
                 raise HTTPException(409, "Refresh before editing.")
-            from app.database.memory import record_decision
-
-            record_decision(job, job["revision"], "style", data.target)
             versions.remember(job, "style " + data.target)
             save(STORE, job, expected=data.revision)
     except Timeout:

@@ -28,7 +28,7 @@ class Source:
         return sha256(self.text.encode()).hexdigest()
 
 
-def sources(doc, styles, photos, decisions=None):
+def sources(doc, styles, photos):
     rows = {}
 
     def add(key, kind, text, page=""):
@@ -44,10 +44,6 @@ def sources(doc, styles, photos, decisions=None):
         if text:
             rows[key] = Source(key, kind, page, text)
 
-    for role, summary in doc.get("research", {}).items():
-        add("research:" + role, "research", role + " research · " + summary)
-    for key, action in (decisions or {}).items():
-        add("decision:" + key, "decision", action, action.get("page", ""))
     brand = doc["brand_guidelines"]
     add(
         "business",
@@ -133,9 +129,7 @@ def index(conn, job, rows):
         cur.executemany(
             """INSERT INTO studio_edit_sources
            (owner_hash,project_id,revision,source_id,kind,page_id,digest,body)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
-           ON CONFLICT (owner_hash, project_id, revision, source_id) DO UPDATE SET
-           kind=excluded.kind, page_id=excluded.page_id, digest=excluded.digest, body=excluded.body""",
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
             [
                 (*scope(job), r.id, r.kind, r.page, r.digest, r.text)
                 for r in rows.values()
@@ -154,7 +148,6 @@ def index_commit(conn, job):
                     job["_document"],
                     job.get("_styles"),
                     job["_outputs"]["render"]["photos"],
-                    job.get("_decisions"),
                 ),
             )
     except Exception as exc:
@@ -255,30 +248,13 @@ def search(job, rows, query, page="", preferred=()):
     if job["mode"] == "live":
         try:
             with projects.connection() as conn:
-                # The HTTP session is checked upstream. Do not backfill or embed a
-                # stale snapshot or rows supplied under a different owner.
-                authorized = conn.execute(
-                    """SELECT 1 FROM studio_projects WHERE project_id=%s AND revision=%s
-                       AND status='ready' AND job->>'_owner'=%s FOR SHARE""",
-                    (job["id"], job["revision"], job["_owner"]),
-                ).fetchone()
-                if not authorized:
-                    raise PermissionError("Project memory is no longer current")
-                saved = dict(conn.execute(
-                    """SELECT source_id, digest FROM studio_edit_sources
-                       WHERE owner_hash=%s AND project_id=%s AND revision=%s""",
+                count = conn.execute(
+                    """SELECT count(*) FROM studio_edit_sources
+                    WHERE owner_hash=%s AND project_id=%s AND revision=%s""",
                     scope(job),
-                ).fetchall())
-                if saved.keys() - rows.keys():
-                    conn.execute(
-                        """DELETE FROM studio_edit_sources
-                           WHERE owner_hash=%s AND project_id=%s AND revision=%s
-                           AND source_id = ANY(%s)""",
-                        (*scope(job), list(saved.keys() - rows.keys())),
-                    )
-                changed = {k: r for k, r in rows.items() if saved.get(k) != r.digest}
-                if changed:
-                    index(conn, job, changed)
+                ).fetchone()[0]
+                if count != len(rows):
+                    index(conn, job, rows)
                 hits = conn.execute(
                     """SELECT source_id,digest FROM studio_edit_sources,
                      to_tsquery('simple',%s) query WHERE owner_hash=%s AND project_id=%s
@@ -293,11 +269,9 @@ def search(job, rows, query, page="", preferred=()):
 
             lists.insert(0, fresh(hits))
             semantic_hits = semantic(job, rows, query, page)
-            if fresh(semantic_hits):
+            if semantic_hits:
                 mode = "hybrid"
                 lists.append(fresh(semantic_hits))
-        except PermissionError:
-            raise
         except Exception as exc:
             log.warning("Search fallback (%s)", type(exc).__name__)
     scores = Counter()

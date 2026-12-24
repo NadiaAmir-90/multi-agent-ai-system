@@ -36,33 +36,11 @@ DEMO = (
 )
 
 
-def page_status(row):
-    """Expose timing-independent metadata, never provider payloads."""
-    from app.graphs.generation_graphs.generation_validation import MAX_ATTEMPTS
-
-    status = "done" if "result" in row else (
-        "failed" if row.get("round_attempt", 0) >= MAX_ATTEMPTS else "retrying"
-    )
-    public = {k: row.get(k) for k in ("page_id", "agent_name", "attempt", "error", "errors")}
-    return dict(public, status=status)
-
-
 def plan(job):
     tasks = TASKS if job["mode"] == "live" else DEMO
     done = set(job.get("_done", []))
     rows = []
     for task in tasks:
-        if task.agent == "render" and job["mode"] == "live":
-            for key, row in sorted((job.get("page_tasks") or {}).items()):
-                if "status" not in row:
-                    continue
-                status = row["status"]
-                if status == "pending" and "global_design" in done:
-                    status = "blocked" if job["status"] == "error" else "active"
-                rows.append(dict(
-                    agent=key, label=f'{row["page_id"]} · {row["agent_name"]}',
-                    status=status, depends_on=("global_design",),
-                ))
         status = "pending"
         if task.agent in done:
             status = "done"
@@ -103,20 +81,6 @@ def track(job, node, update):
             done.discard("brand")
     if node == "wireframe":
         done.add("wireframe")
-        from app.graphs.generation_graphs.context_builder import to_dict
-
-        wire = to_dict(update.get("wireframe")) or {}
-        job["page_tasks"] = {
-            f"{role}:{page['page_id']}": dict(
-                page_id=page["page_id"], agent_name=role, attempt=0, status="pending"
-            )
-            for page in wire.get("page_wireframes", [])
-            for role in ("content", "design", "image")
-        }
-    if node == "page_worker":
-        job.setdefault("page_tasks", {}).update(
-            {key: page_status(row) for key, row in update.get("page_tasks", {}).items()}
-        )
     if node == "global_design" or update.get("global_design_system"):
         done.add("global_design")
     if node == "website_generation":

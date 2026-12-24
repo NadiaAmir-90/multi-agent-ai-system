@@ -12,7 +12,8 @@ from app.schemas.edit_schema import Clarify, Rejected, EditRequest, EditResult
 from app.web.jobs import say
 from app.web.store import read, save, document, project_lock, QUEUE_WAIT_SECONDS
 from app.utils.usage import project_scope, summarize
-from app.web.runner import thread_id, dispatch
+from app.web.runner import thread_id
+from app.graphs.edit_graphs.edit import edit_graph
 
 log = logging.getLogger(__name__)
 
@@ -159,7 +160,9 @@ async def run_edit(store, pid, revision, token, mode):
                 project_scope(pid, thread_id(pid)) if mode == "live" else nullcontext()
             )
             async with context as usage:
-                state = await dispatch(job, "edit", request=request, doc=doc)
+                state = await edit_graph.ainvoke(
+                    dict(job=job, doc=doc, request=request)
+                )
             result = state["result"]
             if usage:
                 result.usage = summarize(usage.records.values())["project"]

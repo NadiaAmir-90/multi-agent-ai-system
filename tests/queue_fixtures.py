@@ -10,14 +10,6 @@ if os.environ.get("STUDIO_QUEUE_TEST") != "1":
 import httpx
 from app.graphs.execution_graphs import manager
 from app.web import demo
-from app.database import retrieval
-
-# Only the isolated worker gets synthetic vectors. Never send fixture text externally.
-def fixture_embed(texts):
-    return [[1.0, float("audience" in text.lower())] + [0.0] * 1534 for text in texts]
-
-
-retrieval.embed = fixture_embed
 from app.graphs.generation_graphs.website_generation import AGENT_REGISTRY
 from app.schemas.brand_schema import BrandGuidelines
 from app.schemas.wireframe_schema import WireframeOutput

@@ -2,13 +2,13 @@
 
 import asyncio
 import logging
-from app.database.memory import summaries
+from app.web import demo
 from app.web.checks import snapshot
 from app.web.store import save
 from app.web.versions import remember
 from app.utils.usage import project_scope
-from app.web.runner import thread_id, dispatch
-from app.graphs.execution_graphs.plan import TASKS, DEMO, page_status
+from app.web.runner import thread_id, run_live
+from app.graphs.execution_graphs.plan import TASKS, DEMO
 from app.graphs.execution_graphs.intake import Brief, understand
 from app.graphs.execution_graphs.page_plan import read_pages
 from app.graphs.generation_graphs.context_builder import to_dict
@@ -81,10 +81,23 @@ async def _run(job, action, graph, store):
                 "resume": "Checking saved progress",
             }.get(action, "Analyzing your business" if live else "Preparing a demo")
         )
-        result = await dispatch(job, action, graph=graph, brief=brief, progress=progress)
+        if live:
+            result = await run_live(graph, job, brief, action, progress)
+        elif action == "approve" or (action == "resume" and job.get("_approved")):
+            result = await asyncio.to_thread(demo.build, job["id"], brief, job["brand"])
+        else:
+            result = {
+                "__interrupt__": True,
+                "brand_guidelines": demo.draft(
+                    brief, job.get("_feedback") or "", job.get("brand")
+                ),
+            }
         job["_outputs"] = snapshot(result)
         job["page_tasks"] = {
-            k: page_status(row)
+            k: {
+                field: row.get(field)
+                for field in ("page_id", "agent_name", "attempt", "error", "errors")
+            }
             for k, row in result.get("page_tasks", {}).items()
             if row.get("plan") == result.get("design_plan_key")
         }
@@ -135,8 +148,6 @@ async def _run(job, action, graph, store):
             )
             if k in result
         }
-        if live:
-            job["_document"]["research"] = summaries(job["_outputs"])
         job.update(
             status="ready",
             phase="Website ready",

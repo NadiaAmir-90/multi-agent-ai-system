@@ -176,11 +176,9 @@ def build_generation_contexts(state: WebsiteBuilderState) -> dict:
 def page_contexts(state, *, only=None):
     """Yield isolated role-specific data. Do not replicate research reports across pages."""
     from copy import deepcopy
-    from app.database.memory import FIELDS, ROLE_RESEARCH, summaries
 
     wire = _wireframe(state)
     shared = _shared(state, wire)
-    reports = summaries({name: state.get(name + "_analysis") for name in FIELDS})
     shared["sitemap"] = [
         _pick(p, "page_id", "page_name", "url_slug") for p in wire["sitemap"]
     ]
@@ -220,7 +218,4 @@ def page_contexts(state, *, only=None):
                 global_elements=shared["global_elements"],
                 global_design_system=state["global_design_system"],
             )
-            relevant = {name: reports[name][:400] for name in ROLE_RESEARCH[role] if name in reports}
-            if relevant:
-                ctx["research_notes"] = relevant
             yield page, role, deepcopy(ctx)

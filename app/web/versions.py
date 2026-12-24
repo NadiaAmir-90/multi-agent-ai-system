@@ -28,7 +28,6 @@ def remember(job, action):
         k: job.get(k) for k in ("_directory", "_styles", "pages", "qa", "_document")
     }
     snapshot.update(
-        _decisions=job.get("_decisions", {}),
         action=action,
         hashes=digest(job["_directory"]),
         created_at=datetime.now(UTC).isoformat(),
@@ -83,7 +82,6 @@ def restore(job, revision):
     for key in ("_directory", "_styles", "pages", "qa", "_document"):
         job[key] = old[key]
     job["_styles"] = job.get("_styles") or {}
-    job["_decisions"] = old.get("_decisions") or {}
     job.pop("_last_target", None)
     job.pop("edit", None)
     job["revision"] += 1

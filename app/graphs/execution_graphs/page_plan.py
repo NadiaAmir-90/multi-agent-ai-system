@@ -79,15 +79,6 @@ def read_pages(text):
     return plan, text[: match.start()].strip(), "\n".join(remaining).strip()
 
 
-def revised_description(description: str, feedback: str) -> str:
-    """An explicit replacement list supersedes the old list, keeping other constraints."""
-    pages, _, _ = read_pages(feedback)
-    if not pages:
-        return description
-    _, intro, notes = read_pages(description)
-    return "\n".join(part for part in (intro, notes, "Pages: " + ", ".join(pages.values())) if part)
-
-
 def default_pages(niche, shop=False):
     """Offline defaults. Live planning also sees the business goals and research."""
     for pattern, label in (

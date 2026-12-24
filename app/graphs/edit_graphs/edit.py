@@ -88,9 +88,7 @@ def candidate(state):
     targets = plan.targets
     page = site.active
     updates = []
-    accepted = []
     for change, proposal in zip(plan.operations, state["proposals"], strict=True):
-        before = len(updates)
         if change.kind == "undo":
             earlier = [
                 v["revision"]
@@ -193,8 +191,6 @@ def candidate(state):
             updates.append(f"Replaced {change.target}")
         else:
             raise Rejected("Unsupported operation.")
-        if len(updates) > before:
-            accepted.append(change)
     if not updates:
         return {
             "result": result(
@@ -261,13 +257,6 @@ def candidate(state):
         job["_last_target"] = next(
             (k for k in reversed(targets) if k in registry), None
         )
-        from app.database.memory import record_decision
-
-        for change in accepted:
-            record_decision(
-                job, job["revision"], change.kind,
-                change.target or change.section or change.page, change.section, change.page,
-            )
         versions.remember(job, ", ".join(updates))
     current = job["_version"]["hashes"]
     changed = sorted(

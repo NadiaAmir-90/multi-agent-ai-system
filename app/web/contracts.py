@@ -52,8 +52,6 @@ class Health(BaseModel):
     ok: bool
     mode: Mode
     executor: Executor
-    database: bool | None = None
-    pgvector: bool | None = None
     redis: bool | None = None
     workers: int | None = None
     queue_depth: int | None = None

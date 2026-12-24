@@ -42,8 +42,6 @@ class Photo(Strict):
 
 
 async def request(site, role, schema, inputs, page=None):
-    from app.database.memory import evidence
-
     with agent_scope("edit_" + role, page):
         try:
             prompt = (
@@ -52,7 +50,7 @@ async def request(site, role, schema, inputs, page=None):
             data = dict(
                 message=site.request.message,
                 task=role,
-                evidence=evidence(site, role, page),
+                evidence={key: site.records[key].text for key in site.scores},
                 **inputs,
             )
             raw = await bind_model(schema).ainvoke(

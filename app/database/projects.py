@@ -29,21 +29,6 @@ def setup():
         )
 
 
-def readiness():
-    """Check the live storage used by projects, retrieval and checkpoints."""
-    with connection() as conn:
-        return conn.execute("""
-            SELECT to_regclass('studio_projects') IS NOT NULL
-               AND to_regclass('studio_versions') IS NOT NULL
-               AND to_regclass('studio_edit_sources') IS NOT NULL
-               AND to_regclass('agent_result_cache') IS NOT NULL
-               AND to_regclass('checkpoints') IS NOT NULL
-               AND to_regclass('checkpoint_writes') IS NOT NULL,
-               to_regtype('vector') IS NOT NULL
-               AND to_regclass('studio_edit_vectors') IS NOT NULL
-        """).fetchone()
-
-
 def get(pid):
     with connection() as conn:
         row = conn.execute(

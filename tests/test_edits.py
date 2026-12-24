@@ -124,18 +124,6 @@ class Edits(Flow, unittest.TestCase):
             self.client.get(self.preview + "v/2/index.html").status_code, 404
         )
 
-    def test_decision_supersession_and_undo(self):
-        self.edit("Set the homepage hero heading to Fresh fruit")
-        self.edit("Set the homepage hero heading to Fresh spices")
-        actions = self.saved()["_decisions"]
-        self.assertEqual(len(actions), 1)
-        self.assertEqual(next(iter(actions.values()))["revision"], 4)
-        answer = self.edit("What were the previous edits?", "answer")
-        self.assertIn("decision:copy:home-hero-heading", answer["evidence"])
-        self.edit("Undo")
-        restored = self.saved()["_decisions"]
-        self.assertEqual(next(iter(restored.values()))["revision"], 3)
-
     def test_scoped_answers(self):
         answer = self.edit("Which dishes are mentioned on the Menu page?", "answer")
         self.assertIn("biryani", answer["message"])

@@ -178,12 +178,9 @@ async def global_design(state: WebsiteBuilderState):
         raise
     context.pop("competitor_analysis", None)
     context.pop("audience_analysis", None)
-    from app.database.memory import FIELDS, summaries
-
-    reports = summaries({name: state.get(name + "_analysis") for name in FIELDS})
     key = hashlib.sha256(
         json.dumps(
-            [state["business_id"], context, to_dict(state["wireframe"]), reports],
+            [state["business_id"], context, to_dict(state["wireframe"])],
             sort_keys=True,
             ensure_ascii=False,
         ).encode()
