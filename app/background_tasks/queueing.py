@@ -6,12 +6,14 @@ from hashlib import sha256
 import logging
 import os
 import time
-
+import ssl
 from celery import Celery
 from celery.signals import worker_process_shutdown, worker_shutdown
 from dotenv import load_dotenv
 from redis import Redis
 from filelock import Timeout
+
+
 
 from app.web.store import (
     STORE,
@@ -24,6 +26,7 @@ from app.web.store import (
 from app.web.jobs import execute, say
 from app.web.runner import repository, saved_graph
 
+
 load_dotenv()
 log = logging.getLogger(__name__)
 URL = os.getenv("REDIS_URL") or "redis://127.0.0.1:6379/0"
@@ -31,7 +34,17 @@ MODE = os.getenv("STUDIO_MODE", "demo").lower().strip()
 # Two installations sharing a Redis service must not pick up each other's builds.
 namespace = sha256(f"{STORE.resolve()}:{MODE}".encode()).hexdigest()[:16]
 QUEUE = "studio-" + namespace
+
 celery_app = Celery("studio", broker=URL, backend=URL)
+if URL.startswith("rediss://"):
+    celery_app.conf.update(
+        broker_use_ssl={
+            "ssl_cert_reqs": ssl.CERT_REQUIRED,
+        },
+        redis_backend_use_ssl={
+            "ssl_cert_reqs": ssl.CERT_REQUIRED,
+        },
+    )
 celery_app.conf.update(
     task_default_queue=QUEUE,
     task_serializer="json",
