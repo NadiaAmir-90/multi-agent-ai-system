@@ -1,6 +1,6 @@
 # Multi-Agent Website Builder Architecture
 
-```mermaid
+
 flowchart TD
     Manager["Manager Agent"]
 
@@ -40,4 +40,3 @@ flowchart TD
     Manager --> Edit
     Brand -->|HITL feedback| Manager
     Brand -->|HITL approval| Wireframe
-```
