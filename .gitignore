@@ -16,3 +16,5 @@ wheels/
 /frontend/.next/
 /frontend/out/
 /frontend/*.tsbuildinfo
+
+.vscode/
