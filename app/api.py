@@ -104,8 +104,9 @@ async def lifespan(app):
     app.state.executor = executor
     app.state.mode = mode
     app.state.tasks = {}
-    async with connect(mode == "live" and executor == "local") as graph, local_example(
-        app
+    async with (
+        connect(mode == "live" and executor == "local") as graph,
+        local_example(app),
     ):
         app.state.graph = graph
         try:
@@ -141,7 +142,13 @@ app = FastAPI(
     description="Call GET /api/session first in this browser. Submit a business brief, poll its project ID and use the current revision to revise or approve branding. Only checked sites can be exported.",
 )
 app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver","multi-agent-ai-system-1v33.onrender.com",]
+    TrustedHostMiddleware,
+    allowed_hosts=[
+        "localhost",
+        "127.0.0.1",
+        "testserver",
+        "multi-agent-ai-system-1v33.onrender.com",
+    ],
 )
 
 

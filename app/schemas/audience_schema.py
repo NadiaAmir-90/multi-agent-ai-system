@@ -1,4 +1,3 @@
-
 # from pydantic import BaseModel, Field
 
 
@@ -79,8 +78,6 @@
 #     assumptions_and_missing_information: list[str] = Field(
 #         default_factory=list
 #     )
-
-
 
 
 from pydantic import BaseModel, Field

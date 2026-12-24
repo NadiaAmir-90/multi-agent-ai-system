@@ -34,13 +34,11 @@ def niche_search(query: str) -> str:
         formatted_results = []
 
         for result in results:
-            formatted_results.append(
-                f"""
+            formatted_results.append(f"""
 Title: {result.get("title", "N/A")}
 URL: {result.get("url", "N/A")}
 Content: {(result.get("content") or "N/A")[:1200]}
-"""
-            )
+""")
 
         return "\n".join(formatted_results)
 

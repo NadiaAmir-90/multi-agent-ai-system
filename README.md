@@ -17,18 +17,17 @@ Start with the **offline demo** for a walkthrough without API keys, PostgreSQL o
 
 ```powershell
 git clone https://github.com/NadiaAmir-90/multi-agent-ai-system.git
-Set-Location -LiteralPath multi-agent-ai-system
+cd multi-agent-ai-system
 uv sync --frozen --no-install-project
-npm.cmd --prefix frontend ci
-npm.cmd --prefix frontend run check
-npm.cmd --prefix frontend run build
+npm --prefix frontend ci
+npm --prefix frontend run check
+npm --prefix frontend run build
 ```
 ```powershell
-$env:STUDIO_MODE = "demo"
-$env:STUDIO_EXECUTOR = "local"
-$env:STUDIO_PHOTOS = "offline"
-.\.venv\Scripts\python.exe -m uvicorn app.api:app --host 127.0.0.1 --port 8000
-- for linux :.venv/bin/python -m uvicorn app.api:app --host 127.0.0.1 --port 8000
+export STUDIO_MODE="demo"
+export STUDIO_EXECUTOR="local"
+export STUDIO_PHOTOS="offline"
+.venv/bin/python -m uvicorn app.api:app --host 127.0.0.1 --port 8000
 ```
 Open [http://127.0.0.1:8000]
 
@@ -69,7 +68,7 @@ Try these prompts on the restaurant example once it is ready.
 ## Live mode and background workers
 
 ```powershell
-if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
+if [ ! -f .env ]; then cp .env.example .env; fi
 ```
 
 1. Create a PostgreSQL database and a role that can create the project and checkpoint tables. Set `DATABASE_URL` to its connection URI, such as `postgresql://studio:password@127.0.0.1:5432/studio`.
@@ -79,11 +78,11 @@ if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 5. Start the stack and check health from another terminal.
 
 ```powershell
-.\.venv\Scripts\python.exe -m app.studio
+.venv/bin/python -m app.studio
 ```
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health
+curl -s http://127.0.0.1:8000/api/health | python3 -m json.tool
 ```
 
 
@@ -121,7 +120,7 @@ Keep the combined worker limits within your provider quota. Run the API and work
 
 ## Single-host deployment
 
-- Deployment link: [Paste your live application URL here]
+- Deployment link: [https://multi-agent-ai-system-1v33.onrender.com/]
 
 
 ## Future improvements

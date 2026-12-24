@@ -24,7 +24,8 @@ class ImageAsset(GenerationModel):
             if self.source_url is not None:
                 raise ValueError("Placeholder URLs are generated locally.")
         elif self.source_url is None or self.source_url.host in {
-            "picsum.photos", "www.picsum.photos"
+            "picsum.photos",
+            "www.picsum.photos",
         }:
             raise ValueError("Real assets require a non-placeholder URL.")
         return self

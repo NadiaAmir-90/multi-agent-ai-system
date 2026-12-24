@@ -5,6 +5,7 @@ from app.agents.execution_agents.generation import generate
 from app.schemas.image_schema import ImageAsset, ImageOutput
 from app.system_prompts.image_prompt import IMAGE_SYSTEM_PROMPT
 
+
 async def image_agent(context: dict[str, Any]) -> ImageOutput:
     if context.get("pages") == []:
         return ImageOutput(assets=[])

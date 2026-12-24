@@ -31,14 +31,16 @@ class GenerationGraphTests(unittest.IsolatedAsyncioTestCase):
         self.agents.update(dict.fromkeys(self.names, worker))
         async with asyncio.timeout(5):
             updates = [
-                update async for update in self.graph.astream(
+                update
+                async for update in self.graph.astream(
                     {"business_id": "test"}, stream_mode="updates"
                 )
             ]
         self.assertEqual(len(updates), 4)
-        self.assertEqual(updates[-1], {
-            "collect_generation_results": {"pending_generation_workers": []}
-        })
+        self.assertEqual(
+            updates[-1],
+            {"collect_generation_results": {"pending_generation_workers": []}},
+        )
         results = {}
         for update in updates[:-1]:
             results.update(update["generation_worker"]["generation_results"])
@@ -55,16 +57,20 @@ class GenerationGraphTests(unittest.IsolatedAsyncioTestCase):
         self.agents["design"].side_effect = None
         state = await self.graph.ainvoke(state)
         self.assertEqual(state["pending_generation_workers"], [])
-        self.assertEqual(state["generation_attempts"], dict(content=1, design=2, image=1))
+        self.assertEqual(
+            state["generation_attempts"], dict(content=1, design=2, image=1)
+        )
         self.assertIsNone(state["generation_errors"]["design"])
         self.assertEqual(set(state["generation_results"]), set(self.names))
         self.agents["content"].assert_awaited_once()
         self.agents["image"].assert_awaited_once()
 
     async def test_completed_state_skips_workers(self):
-        state = await self.graph.ainvoke({
-            "pending_generation_workers": [],
-            "generation_results": {name: {"name": name} for name in self.names},
-        })
+        state = await self.graph.ainvoke(
+            {
+                "pending_generation_workers": [],
+                "generation_results": {name: {"name": name} for name in self.names},
+            }
+        )
         self.assertEqual(state["pending_generation_workers"], [])
         self.assertFalse(state.get("generation_attempts"))

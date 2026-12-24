@@ -279,7 +279,6 @@
 # """
 
 
-
 # WIREFRAME_SYSTEM_PROMPT = """
 # You are a Senior Website Architect and UI/UX Wireframe
 # Designer working as a specialized worker agent in an
@@ -559,9 +558,6 @@
 # Your output must be detailed enough for the Content,
 # Image, and Design Agents to execute independently.
 # """
-
-
-
 
 
 WIREFRAME_SYSTEM_PROMPT = """

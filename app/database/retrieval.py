@@ -154,26 +154,6 @@ def index_commit(conn, job):
         log.exception("Search indexing failed")
 
 
-# def embed(texts):
-#     url = os.environ.get("STUDIO_EMBEDDING_URL", "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent")
-#     model = os.getenv("STUDIO_EMBEDDING_MODEL", "gemini-embedding-001")
-#     response = httpx.post(
-#         url,
-#         headers={"Authorization": "Bearer " + os.environ["STUDIO_EMBEDDING_API_KEY"]},
-#         json={"model": model, "input": texts, "dimensions": 1536},
-#         timeout=10,
-#     )
-#     response.raise_for_status()
-#     data = sorted(response.json()["data"], key=lambda item: item["index"])
-#     if [r["index"] for r in data] != list(range(len(texts))):
-#         raise ValueError("Incomplete embedding batch")
-#     vectors = [r["embedding"] for r in data]
-#     if any(
-#         len(v) != 1536 or not all(math.isfinite(x) for x in v) or not any(v)
-#         for v in vectors
-#     ):
-#         raise ValueError("Expected nonzero 1536-dimensional embeddings")
-#     return vectors
 def embed(texts, task_type="RETRIEVAL_DOCUMENT"):
     """Generate embeddings using Google's Gemini embedding API."""
     if not texts:
@@ -190,9 +170,7 @@ def embed(texts, task_type="RETRIEVAL_DOCUMENT"):
         "gemini-embedding-001",
     )
 
-    dimensions = int(
-        os.getenv("STUDIO_EMBEDDING_DIMENSIONS", "1536")
-    )
+    dimensions = int(os.getenv("STUDIO_EMBEDDING_DIMENSIONS", "1536"))
 
     api_key = os.environ["STUDIO_EMBEDDING_API_KEY"]
 
@@ -204,15 +182,13 @@ def embed(texts, task_type="RETRIEVAL_DOCUMENT"):
     vectors = []
 
     for start in range(0, len(texts), 32):
-        batch = texts[start:start + 32]
+        batch = texts[start : start + 32]
 
         payload = {
             "requests": [
                 {
                     "model": f"models/{model}",
-                    "content": {
-                        "parts": [{"text": text}]
-                    },
+                    "content": {"parts": [{"text": text}]},
                     "taskType": task_type,
                     "outputDimensionality": dimensions,
                 }
@@ -261,7 +237,10 @@ def semantic(job, rows, query, page):
     owner, pid, rev = scope(job)
     dimensions = int(os.getenv("STUDIO_EMBEDDING_DIMENSIONS", "1536"))
     model = os.getenv("STUDIO_EMBEDDING_MODEL", "gemini-embedding-001")
-    model += (f":{dimensions}:" + sha256(os.getenv("STUDIO_EMBEDDING_URL", "").encode()).hexdigest()[:12])
+    model += (
+        f":{dimensions}:"
+        + sha256(os.getenv("STUDIO_EMBEDDING_URL", "").encode()).hexdigest()[:12]
+    )
     with projects.connection() as conn:
         if not conn.execute(
             "SELECT to_regclass('studio_edit_vectors') IS NOT NULL"
@@ -279,7 +258,10 @@ def semantic(job, rows, query, page):
     keys = list(missing)
     for i in range(0, len(keys), 32):
         batch = keys[i : i + 32]
-        vectors = embed([missing[d] for d in batch],task_type="RETRIEVAL_DOCUMENT",)
+        vectors = embed(
+            [missing[d] for d in batch],
+            task_type="RETRIEVAL_DOCUMENT",
+        )
         with projects.connection() as conn, conn.cursor() as cur:
             cur.executemany(
                 """INSERT INTO studio_edit_vectors VALUES (%s,%s,%s,%s,%s::vector)
@@ -291,7 +273,10 @@ def semantic(job, rows, query, page):
             )
     if not query:
         return []
-    vector = embed([query],task_type="RETRIEVAL_QUERY",)[0]
+    vector = embed(
+        [query],
+        task_type="RETRIEVAL_QUERY",
+    )[0]
     with projects.connection() as conn:
         return conn.execute(
             """SELECT s.source_id,s.digest FROM studio_edit_sources s

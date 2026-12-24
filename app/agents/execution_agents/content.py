@@ -12,16 +12,13 @@ Record unknown facts in missing_information
 instead of inventing them.
 """
 
+
 async def content_agent(context):
 
     if context.get("page_task"):
         return await generate(context, PROMPT, ContentOutput)
     if not context.get("sitemap"):
-        return await generate(
-            context,
-            CONTENT_SYSTEM_PROMPT,
-            ContentOutput
-        )
+        return await generate(context, CONTENT_SYSTEM_PROMPT, ContentOutput)
 
     pages = []
     gaps = []
@@ -34,11 +31,7 @@ async def content_agent(context):
 
         try:
 
-            result = await generate(
-                dict(context, pages=[page]),
-                PROMPT,
-                ContentOutput
-            )
+            result = await generate(dict(context, pages=[page]), PROMPT, ContentOutput)
 
             pages.extend(result.pages)
             gaps.extend(result.missing_information)
@@ -47,22 +40,14 @@ async def content_agent(context):
 
         except ValueError as error:
 
-            warning = (
-                f"DRAFT: {pid} needs copy review "
-                f"({type(error).__name__})"
-            )
-
-            print(warning, flush=True)
+            warning = f"DRAFT: {pid} needs copy review " f"({type(error).__name__})"
 
             gaps.append(warning)
 
         # Fallback content from existing wireframe
         seo = page.get("seo_requirements") or {}
 
-        description = (
-            seo.get("meta_description_requirement")
-            or page["page_purpose"]
-        )
+        description = seo.get("meta_description_requirement") or page["page_purpose"]
 
         sections = []
 
@@ -83,9 +68,7 @@ async def content_agent(context):
                     ctas=[
                         dict(
                             label=c["label"],
-                            destination_page_id=c.get(
-                                "destination_page_id"
-                            )
+                            destination_page_id=c.get("destination_page_id"),
                         )
                         for c in spec["cta_requirements"]
                     ],
@@ -96,16 +79,10 @@ async def content_agent(context):
         pages.append(
             dict(
                 page_id=pid,
-                meta_title=(
-                    seo.get("meta_title_requirement")
-                    or page["page_name"]
-                ),
+                meta_title=(seo.get("meta_title_requirement") or page["page_name"]),
                 meta_description=description,
                 sections=sections,
             )
         )
 
-    return ContentOutput(
-        pages=pages,
-        missing_information=gaps
-    )
+    return ContentOutput(pages=pages, missing_information=gaps)

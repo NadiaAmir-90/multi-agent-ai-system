@@ -1,4 +1,3 @@
-
 # from pydantic import BaseModel, Field
 
 
@@ -70,15 +69,12 @@
 #     missing_information: list[str] = Field(default_factory=list)
 
 
-
-
-
 from pydantic import BaseModel, Field, model_validator
-
 
 # =====================================================
 # WEBSITE OVERVIEW
 # =====================================================
+
 
 class WebsiteOverview(BaseModel):
     website_type: str
@@ -90,6 +86,7 @@ class WebsiteOverview(BaseModel):
 # =====================================================
 # SITEMAP
 # =====================================================
+
 
 class SitemapPage(BaseModel):
     page_id: str
@@ -104,6 +101,7 @@ class SitemapPage(BaseModel):
 # NAVIGATION
 # =====================================================
 
+
 class NavigationItem(BaseModel):
     label: str
     page_id: str
@@ -113,6 +111,7 @@ class NavigationItem(BaseModel):
 # =====================================================
 # CONTENT REQUIREMENTS
 # =====================================================
+
 
 class ContentRequirements(BaseModel):
     content_type: str
@@ -136,6 +135,7 @@ class ContentRequirements(BaseModel):
 # DESIGN / LAYOUT REQUIREMENTS
 # =====================================================
 
+
 class DesignRequirements(BaseModel):
     layout_type: str
 
@@ -154,6 +154,7 @@ class DesignRequirements(BaseModel):
 # =====================================================
 # IMAGE REQUIREMENTS
 # =====================================================
+
 
 class ImageRequirement(BaseModel):
     asset_id: str
@@ -180,6 +181,7 @@ class ImageRequirement(BaseModel):
 # CTA REQUIREMENTS
 # =====================================================
 
+
 class CTARequirement(BaseModel):
     label: str
 
@@ -191,6 +193,7 @@ class CTARequirement(BaseModel):
 # =====================================================
 # PAGE SEO REQUIREMENTS
 # =====================================================
+
 
 class PageSEORequirements(BaseModel):
     primary_keyword: str
@@ -210,6 +213,7 @@ class PageSEORequirements(BaseModel):
 # =====================================================
 # WIREFRAME SECTION
 # =====================================================
+
 
 class WireframeSection(BaseModel):
     section_id: str
@@ -242,6 +246,7 @@ class WireframeSection(BaseModel):
 # PAGE WIREFRAME
 # =====================================================
 
+
 class PageWireframe(BaseModel):
     page_id: str
 
@@ -260,6 +265,7 @@ class PageWireframe(BaseModel):
 # =====================================================
 # GLOBAL WEBSITE ELEMENTS
 # =====================================================
+
 
 class GlobalWebsiteElements(BaseModel):
     header_requirements: list[str] = Field(
@@ -282,6 +288,7 @@ class GlobalWebsiteElements(BaseModel):
 # FUNCTIONAL REQUIREMENTS
 # =====================================================
 
+
 class FunctionalRequirement(BaseModel):
     feature_id: str
 
@@ -302,6 +309,7 @@ class FunctionalRequirement(BaseModel):
 # =====================================================
 # FINAL WIREFRAME OUTPUT
 # =====================================================
+
 
 class WireframeOutput(BaseModel):
 
@@ -346,29 +354,20 @@ class WireframeOutput(BaseModel):
     @model_validator(mode="after")
     def validate_wireframe_structure(self):
 
-        sitemap_ids = [
-            page.page_id
-            for page in self.sitemap
-        ]
+        sitemap_ids = [page.page_id for page in self.sitemap]
 
-        wireframe_ids = [
-            page.page_id
-            for page in self.page_wireframes
-        ]
+        wireframe_ids = [page.page_id for page in self.page_wireframes]
 
         # Unique sitemap pages
         if len(sitemap_ids) != len(set(sitemap_ids)):
-            raise ValueError(
-                "Duplicate page IDs found in sitemap."
-            )
+            raise ValueError("Duplicate page IDs found in sitemap.")
 
         # Every sitemap page must have a wireframe
         missing_pages = set(sitemap_ids) - set(wireframe_ids)
 
         if missing_pages:
             raise ValueError(
-                "Missing page wireframes: "
-                + ", ".join(sorted(missing_pages))
+                "Missing page wireframes: " + ", ".join(sorted(missing_pages))
             )
 
         # No wireframes for undefined pages
@@ -376,32 +375,23 @@ class WireframeOutput(BaseModel):
 
         if extra_pages:
             raise ValueError(
-                "Undefined pages in page_wireframes: "
-                + ", ".join(sorted(extra_pages))
+                "Undefined pages in page_wireframes: " + ", ".join(sorted(extra_pages))
             )
 
         # Exactly one wireframe per sitemap page
         if len(wireframe_ids) != len(set(wireframe_ids)):
-            raise ValueError(
-                "Duplicate page wireframes found."
-            )
+            raise ValueError("Duplicate page wireframes found.")
 
         # Parent references must be valid
         for page in self.sitemap:
-            if (
-                page.parent_page is not None
-                and page.parent_page not in sitemap_ids
-            ):
-                raise ValueError(
-                    f"Invalid parent page for {page.page_id}."
-                )
+            if page.parent_page is not None and page.parent_page not in sitemap_ids:
+                raise ValueError(f"Invalid parent page for {page.page_id}.")
 
         # Navigation must reference valid pages
         for item in self.navigation:
             if item.page_id not in sitemap_ids:
                 raise ValueError(
-                    f"Navigation references unknown page: "
-                    f"{item.page_id}"
+                    f"Navigation references unknown page: " f"{item.page_id}"
                 )
 
         section_ids = []
@@ -411,9 +401,7 @@ class WireframeOutput(BaseModel):
         for page in self.page_wireframes:
 
             if not page.sections:
-                raise ValueError(
-                    f"Page {page.page_id} has no sections."
-                )
+                raise ValueError(f"Page {page.page_id} has no sections.")
 
             for section in page.sections:
 
@@ -423,20 +411,21 @@ class WireframeOutput(BaseModel):
                     asset_ids.append(asset.asset_id)
 
         if len(section_ids) != len(set(section_ids)):
-            raise ValueError(
-                "Section IDs must be globally unique."
-            )
+            raise ValueError("Section IDs must be globally unique.")
 
         if len(asset_ids) != len(set(asset_ids)):
-            raise ValueError(
-                "Image asset IDs must be globally unique."
-            )
+            raise ValueError("Image asset IDs must be globally unique.")
 
         for page in self.page_wireframes:
             for section in page.sections:
                 for cta in section.cta_requirements:
-                    if cta.destination_page_id is not None and cta.destination_page_id not in sitemap_ids:
-                        raise ValueError(f"Unknown CTA target for {section.section_id}.")
+                    if (
+                        cta.destination_page_id is not None
+                        and cta.destination_page_id not in sitemap_ids
+                    ):
+                        raise ValueError(
+                            f"Unknown CTA target for {section.section_id}."
+                        )
         # Functional requirement references
         for feature in self.functional_requirements:
             for page_id in feature.page_ids:

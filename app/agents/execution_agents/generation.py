@@ -2,7 +2,6 @@
 
 import json
 from typing import Any, TypeVar
-
 from pydantic import BaseModel
 
 Output = TypeVar("Output", bound=BaseModel)
@@ -13,22 +12,22 @@ def bind_model(schema: type[Output]):
     from app.utils.llm import structured_llm
 
     # Allow the generation schemas' optional fields and Pydantic defaults.
-    return structured_llm.with_structured_output(schema, method="function_calling",
-                                                  strict=False)
+    return structured_llm.with_structured_output(
+        schema, method="function_calling", strict=False
+    )
 
 
-async def _request_page(context: dict[str, Any], prompt: str, schema: type[Output]) -> Output:
+async def _request_page(
+    context: dict[str, Any], prompt: str, schema: type[Output]
+) -> Output:
     if not context.get("pages"):
         raise ValueError("Expected a non-empty generation page list.")
     if context.get("sitemap") and schema in (ContentOutput, DesignOutput):
         from pydantic import field_validator
 
-        page, = context["pages"]
+        (page,) = context["pages"]
 
-        specs = {
-            s["section_id"]: s
-            for s in page["sections"]
-        }
+        specs = {s["section_id"]: s for s in page["sections"]}
 
         content = schema is ContentOutput
 
@@ -42,9 +41,9 @@ async def _request_page(context: dict[str, Any], prompt: str, schema: type[Outpu
                     raise ValueError("Expected a list of pages")
 
                 matches = [
-                    p for p in rows
-                    if isinstance(p, dict)
-                    and p.get("page_id") == page["page_id"]
+                    p
+                    for p in rows
+                    if isinstance(p, dict) and p.get("page_id") == page["page_id"]
                 ]
 
                 if len(matches) != 1 or (context.get("page_task") and len(rows) != 1):
@@ -59,7 +58,7 @@ async def _request_page(context: dict[str, Any], prompt: str, schema: type[Outpu
                             s["ctas"] = [
                                 dict(
                                     label=x["label"],
-                                    destination_page_id=x.get("destination_page_id")
+                                    destination_page_id=x.get("destination_page_id"),
                                 )
                                 for x in specs[s["section_id"]]["cta_requirements"]
                             ]
@@ -69,15 +68,19 @@ async def _request_page(context: dict[str, Any], prompt: str, schema: type[Outpu
         schema = RequestedPage
 
     payload = json.dumps(context, ensure_ascii=False, allow_nan=False)
-    response = await bind_model(schema).ainvoke([
-        {"role": "system", "content": prompt},
-        {"role": "user", "content": payload},
-    ])
+    response = await bind_model(schema).ainvoke(
+        [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": payload},
+        ]
+    )
     return schema.model_validate(response)
+
 
 from pydantic import ValidationError
 from app.schemas.content_schema import ContentOutput
 from app.schemas.design_schema import DesignOutput
+
 
 async def generate(context, prompt, schema):
 
@@ -92,12 +95,7 @@ async def generate(context, prompt, schema):
 
         pid = page["page_id"]
 
-        print(schema.__name__, pid, flush=True)
-
-        specs = {
-            s["section_id"]: s
-            for s in page["sections"]
-        }
+        specs = {s["section_id"]: s for s in page["sections"]}
 
         data = dict(context, pages=[page])
 
@@ -106,11 +104,12 @@ async def generate(context, prompt, schema):
             try:
                 result = await _request_page(
                     data,
-                    prompt + " Return ONLY the requested page. Copy IDs exactly. Omit empty optional text.",
-                    schema
+                    prompt
+                    + " Return ONLY the requested page. Copy IDs exactly. Omit empty optional text.",
+                    schema,
                 )
 
-                out, = result.pages
+                (out,) = result.pages
 
                 if out.page_id != pid or sorted(
                     s.section_id for s in out.sections
@@ -126,8 +125,6 @@ async def generate(context, prompt, schema):
                 if isinstance(e, ValidationError):
                     err = e.errors(include_input=False)[0]
                     reason = str(err["loc"]) + " " + err["type"]
-
-                print(pid, reason)
 
                 if attempt:
                     raise
@@ -148,10 +145,7 @@ async def generate(context, prompt, schema):
             if schema is ContentOutput:
 
                 s["ctas"] = [
-                    dict(
-                        label=c["label"],
-                        destination_page_id=c["destination_page_id"]
-                    )
+                    dict(label=c["label"], destination_page_id=c["destination_page_id"])
                     for c in spec["cta_requirements"]
                 ]
 
@@ -162,22 +156,13 @@ async def generate(context, prompt, schema):
                 s["component_order"] = spec["components"]
 
                 s["image_placements"] = [
-                    dict(
-                        asset_id=a["asset_id"],
-                        placement=a["placement"]
-                    )
+                    dict(asset_id=a["asset_id"], placement=a["placement"])
                     for a in spec["image_placements"]
                 ]
 
         pages.append(row)
 
     if schema is DesignOutput:
-        return DesignOutput(
-            design_system=style,
-            pages=pages
-        )
+        return DesignOutput(design_system=style, pages=pages)
 
-    return ContentOutput(
-        pages=pages,
-        missing_information=gaps
-    )
+    return ContentOutput(pages=pages, missing_information=gaps)

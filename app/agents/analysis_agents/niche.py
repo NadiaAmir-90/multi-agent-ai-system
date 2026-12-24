@@ -5,7 +5,6 @@ from app.schemas.niche_schema import NicheAnalysis
 from app.system_prompts.niche_prompt import NICHE_SYSTEM_PROMPT
 from app.tools.research import niche_search
 
-
 # --------------------------------------------------
 # NICHE RESEARCH AGENT
 # --------------------------------------------------
@@ -15,7 +14,6 @@ niche_research_agent = create_agent(
     tools=[niche_search],
     system_prompt=NICHE_SYSTEM_PROMPT,
 )
-
 
 # --------------------------------------------------
 # STRUCTURED OUTPUT LLM
@@ -27,7 +25,6 @@ niche_structured_llm = structured_llm.with_structured_output(
     strict=True,
     include_raw=True,
 )
-
 
 # --------------------------------------------------
 # STRUCTURED OUTPUT PROMPT
@@ -74,10 +71,10 @@ Do not combine business_model and target_market.
 Do not combine market_positioning and usp_opportunities.
 """
 
-
 # --------------------------------------------------
 # RESEARCH CONTENT EXTRACTION
 # --------------------------------------------------
+
 
 def extract_research_content(research_result: dict) -> str:
     """
@@ -127,7 +124,6 @@ def extract_research_content(research_result: dict) -> str:
                     tool_results.append(content)
 
     if tool_results:
-        print("\nUsing Tavily tool results as research fallback.")
         return "\n\n".join(tool_results)
 
     raise ValueError(
@@ -139,6 +135,7 @@ def extract_research_content(research_result: dict) -> str:
 # --------------------------------------------------
 # STRUCTURED OUTPUT HELPER
 # --------------------------------------------------
+
 
 async def generate_structured_niche_analysis(
     business_information: str,
@@ -166,9 +163,7 @@ only where it is relevant.
         },
     ]
 
-    structured_response = await niche_structured_llm.ainvoke(
-        structured_messages
-    )
+    structured_response = await niche_structured_llm.ainvoke(structured_messages)
 
     # --------------------------------------------------
     # RETRY ON PARSING FAILURE
@@ -178,8 +173,6 @@ only where it is relevant.
         structured_response["parsing_error"] is not None
         or structured_response["parsed"] is None
     ):
-
-        print("\nStructured output failed. Retrying...")
 
         retry_messages = structured_messages + [
             {
@@ -212,6 +205,7 @@ Requirements:
         ]
 
         from app.utils.usage import agent_scope
+
         with agent_scope("niche", attempt=2):
             structured_response = await niche_structured_llm.ainvoke(retry_messages)
 
@@ -231,8 +225,7 @@ Requirements:
 
     if not isinstance(parsed_result, NicheAnalysis):
         raise ValueError(
-            "Niche Analysis did not return a valid "
-            "NicheAnalysis object."
+            "Niche Analysis did not return a valid " "NicheAnalysis object."
         )
 
     return parsed_result
@@ -242,12 +235,11 @@ Requirements:
 # MAIN NICHE ANALYZER
 # --------------------------------------------------
 
+
 async def niche_analyzer(
     business_information: str,
     revision_feedback: str | None = None,
 ) -> NicheAnalysis:
-
-    print("\nStarting Niche Research...")
 
     research_prompt = f"""
 Research the following business and its industry.
@@ -283,16 +275,10 @@ Do not invent facts to satisfy the feedback.
 
     research_content = extract_research_content(research_result)
 
-    print("\nNiche Research Completed.")
-
-    print("\nGenerating Structured Niche Analysis...")
-
     niche_result = await generate_structured_niche_analysis(
         business_information=business_information,
         research_content=research_content,
     )
-
-    print("\nNiche Analysis Successfully Generated!")
 
     return niche_result
 
@@ -300,6 +286,7 @@ Do not invent facts to satisfy the feedback.
 # --------------------------------------------------
 # STANDALONE TEST
 # --------------------------------------------------
+
 
 async def main():
 
@@ -319,14 +306,7 @@ Build brand awareness, attract customers, and increase
 online sales through a professional business website.
 """
 
-    result = await niche_analyzer(
-        business_information=business_information
-    )
-
-    print("\n========== FINAL NICHE ANALYSIS ==========")
-    print(result.model_dump_json(indent=2))
-
-    print("\nResult type:", type(result))
+    result = await niche_analyzer(business_information=business_information)
 
 
 if __name__ == "__main__":

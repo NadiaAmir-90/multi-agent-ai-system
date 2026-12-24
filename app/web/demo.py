@@ -5,7 +5,9 @@ from app.graphs.execution_graphs.page_plan import read_pages, default_pages
 
 from app.graphs.execution_graphs.intake import Brief
 from app.graphs.execution_graphs.photo_plan import wants_photos
-from app.graphs.generation_graphs.generation_validation import validate_generation_outputs
+from app.graphs.generation_graphs.generation_validation import (
+    validate_generation_outputs,
+)
 from app.agents.execution_agents.website_generator import render_website
 from app.agents.execution_agents.qa import inspect_website
 

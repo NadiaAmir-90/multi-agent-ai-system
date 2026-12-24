@@ -1,10 +1,9 @@
-
 from typing import Any, Annotated, TypedDict
-
 
 # =====================================================
 # REDUCERS
 # =====================================================
+
 
 def merge_dicts(
     existing: dict[str, Any],
@@ -27,6 +26,7 @@ def merge_dicts(
 # WEBSITE BUILDER STATE
 # =====================================================
 
+
 class WebsiteBuilderState(TypedDict, total=False):
 
     # -------------------------------------------------
@@ -38,7 +38,6 @@ class WebsiteBuilderState(TypedDict, total=False):
 
     # Business information supplied by the user.
     business_information: str
-
 
     # -------------------------------------------------
     # ANALYSIS RESULTS
@@ -52,7 +51,6 @@ class WebsiteBuilderState(TypedDict, total=False):
 
     seo_analysis: Any
 
-
     # -------------------------------------------------
     # HUMAN APPROVAL
     # -------------------------------------------------
@@ -61,7 +59,6 @@ class WebsiteBuilderState(TypedDict, total=False):
 
     analysis_feedback: str | None
 
-
     # -------------------------------------------------
     # EXECUTION RESULTS
     # -------------------------------------------------
@@ -69,7 +66,6 @@ class WebsiteBuilderState(TypedDict, total=False):
     brand_guidelines: Any
 
     wireframe: Any
-
 
     # -------------------------------------------------
     # DYNAMIC WORKER EXECUTION
@@ -81,38 +77,10 @@ class WebsiteBuilderState(TypedDict, total=False):
     # Workers that still need execution or retry.
     pending_workers: list[str]
 
-    # Results returned by individual workers.
-    #
-    # Example:
-    # {
-    #     "audience": {
-    #         "status": "success",
-    #         "data": ...
-    #     },
-    #     "seo": {
-    #         "status": "failed",
-    #         "error": "429 Rate limit"
-    #     }
-    # }
-
     worker_results: Annotated[
         dict[str, dict[str, Any]],
         merge_dicts,
     ]
-
-
-    # -------------------------------------------------
-    # WORKER RETRY TRACKING
-    # -------------------------------------------------
-
-    # Tracks how many retries each worker has received.
-    #
-    # Example:
-    # {
-    #     "audience": 0,
-    #     "seo": 2,
-    #     "competitor": 0
-    # }
 
     worker_attempts: Annotated[
         dict[str, int],
@@ -124,16 +92,6 @@ class WebsiteBuilderState(TypedDict, total=False):
 
     # Error message when analysis cannot be completed.
     analysis_error: str | None
-
-
-    # -------------------------------------------------
-    # RESULT CACHE
-    # -------------------------------------------------
-
-    # Hashes generated for Audience, SEO and Competitor.
-    #
-    # Used to retrieve or save the corresponding
-    # agent results in PostgreSQL.
 
     worker_input_hashes: dict[str, str]
 
@@ -173,5 +131,5 @@ class WebsiteBuilderState(TypedDict, total=False):
     failed_page_tasks: list[str]
     pending_page_tasks: list[str]
     style_overrides: dict[str, dict[str, str]]
-    photo_alt: dict[str,str]
+    photo_alt: dict[str, str]
     photo_subjects: set[str]

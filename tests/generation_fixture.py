@@ -38,7 +38,7 @@ class SiteFixture:
             search_keywords=["garden"],
             **fields(
                 "purpose subject_description visual_style preferred_aspect_ratio placement alt_text_guidance"
-            )
+            ),
         )
         spec = dict(
             section_id="intro",

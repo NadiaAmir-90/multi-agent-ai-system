@@ -11,7 +11,10 @@ from generation_fixture import SiteFixture, design_fixture
 from app.schemas.design_schema import PageDesign, GlobalDesignSystem
 from app.utils import usage
 from app.graphs.generation_graphs.generation_validation import SCHEMAS
-from app.graphs.generation_graphs.website_generation import AGENT_REGISTRY, build_generation_graph
+from app.graphs.generation_graphs.website_generation import (
+    AGENT_REGISTRY,
+    build_generation_graph,
+)
 
 
 class Pages(SiteFixture, unittest.IsolatedAsyncioTestCase):

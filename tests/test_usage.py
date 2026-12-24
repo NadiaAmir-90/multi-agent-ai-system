@@ -161,9 +161,10 @@ class TokenTests(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        with patch.object(httpx.AsyncClient, "send", respond), usage.agent_scope(
-            "seo"
-        ) as records:
+        with (
+            patch.object(httpx.AsyncClient, "send", respond),
+            usage.agent_scope("seo") as records,
+        ):
             await llm.structured_llm.ainvoke("test")
         rows = list(records.values())
         self.assertEqual([r["status"] for r in rows], ["error", "ok"])

@@ -236,7 +236,6 @@
 # """
 
 
-
 BRAND_SYSTEM_PROMPT = """
 # Role: Brand Strategy Agent
 

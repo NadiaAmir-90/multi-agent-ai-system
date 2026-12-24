@@ -1,4 +1,3 @@
-
 # # NICHE_SYSTEM_PROMPT = """
 # # # Role: Business Niche Research Agent
 
@@ -151,7 +150,6 @@
 # # Your findings must be actionable, evidence-based,
 # # and suitable for downstream agent consumption.
 # # """
-
 
 
 # NICHE_SYSTEM_PROMPT = """
@@ -336,7 +334,6 @@
 # geographically relevant where possible, and suitable
 # for downstream agent consumption.
 # """
-
 
 
 NICHE_SYSTEM_PROMPT = """

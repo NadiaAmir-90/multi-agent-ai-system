@@ -285,10 +285,6 @@ async def project_scope(pid, thread, *, durable=True):
 
 
 def print_summary(pid, thread, summary):
-    print(f"LLM usage | {pid} | {thread} | cumulative project counts")
-    print(
-        f"{'Group':42} {'Calls':>5} {'Failed':>6} {'Input':>8} {'Output':>8} {'Total':>8} {'Unknown':>7}"
-    )
 
     def line(label, counters):
         keys = (
@@ -300,9 +296,6 @@ def print_summary(pid, thread, summary):
             "unknown_totals",
         )
         counts = [str(counters.get(k, 0)) for k in keys]
-        print(
-            f"{label[:42]:42} {counts[0]:>5} {counts[1]:>6} {counts[2]:>8} {counts[3]:>8} {counts[4]:>8} {counts[5]:>7}"
-        )
 
     for group in ("by_agent", "by_page", "by_model"):
         for key, row in sorted(summary[group].items()):

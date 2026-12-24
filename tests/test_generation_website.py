@@ -15,16 +15,23 @@ class WebsiteTests(SiteFixture, unittest.TestCase):
         self.root = Path.cwd() / f"test-site-{uuid4().hex}"
         self.root.mkdir()
         self.addCleanup(rmtree, self.root)
-        self.state = dict(self.initial, generation_validated=True, generation_results=self.results)
+        self.state = dict(
+            self.initial, generation_validated=True, generation_results=self.results
+        )
 
     def export(self):
         return Path(render_website(self.state, self.root)["directory"])
 
     def test_pages(self):
         wire = self.state["wireframe"]
-        wire["sitemap"].append(dict(wire["sitemap"][0], page_id="shop", url_slug="/shop"))
-        for pages in (wire["page_wireframes"], self.results["content"]["pages"],
-                      self.results["design"]["pages"]):
+        wire["sitemap"].append(
+            dict(wire["sitemap"][0], page_id="shop", url_slug="/shop")
+        )
+        for pages in (
+            wire["page_wireframes"],
+            self.results["content"]["pages"],
+            self.results["design"]["pages"],
+        ):
             page = deepcopy(pages[0])
             page["page_id"] = "shop"
             page["sections"][0]["section_id"] = "products"
@@ -42,7 +49,10 @@ class WebsiteTests(SiteFixture, unittest.TestCase):
         self.assertIn("Placeholder image", home)
         self.assertNotIn("Placeholder image", shop)
         self.assertIn("@media", (root / "assets/css/styles.css").read_text())
-        self.assertEqual(json.loads((root / "data/website.json").read_text())["pages"]["shop"], "shop.html")
+        self.assertEqual(
+            json.loads((root / "data/website.json").read_text())["pages"]["shop"],
+            "shop.html",
+        )
 
     def test_secondary_navigation_and_offline_image(self):
         self.state["wireframe"]["navigation"] = [
@@ -58,7 +68,9 @@ class WebsiteTests(SiteFixture, unittest.TestCase):
         first = self.export()
         second = self.export()
         self.assertNotEqual(first, second)
-        self.assertEqual((first / "index.html").read_bytes(), (second / "index.html").read_bytes())
+        self.assertEqual(
+            (first / "index.html").read_bytes(), (second / "index.html").read_bytes()
+        )
         self.state["business_id"] = "../other"
         third = self.export()
         self.assertNotEqual(first.parent, third.parent)

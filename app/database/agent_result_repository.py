@@ -1,4 +1,3 @@
-
 import hashlib
 import json
 from typing import Any
@@ -23,8 +22,7 @@ def make_json_compatible(value: Any) -> Any:
             return obj.isoformat()
 
         raise TypeError(
-            f"Object of type {type(obj).__name__} "
-            "is not JSON serializable."
+            f"Object of type {type(obj).__name__} " "is not JSON serializable."
         )
 
     return json.loads(
@@ -64,9 +62,7 @@ def create_input_hash(
         separators=(",", ":"),
     )
 
-    return hashlib.sha256(
-        canonical_json.encode("utf-8")
-    ).hexdigest()
+    return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
 
 
 class AgentResultRepository:
@@ -93,14 +89,10 @@ class AgentResultRepository:
 
         await self.pool.open(wait=True)
 
-        print("Agent result repository connected.")
-
     async def close(self):
         """Close all connections in the pool."""
 
         await self.pool.close()
-
-        print("Agent result repository disconnected.")
 
     # --------------------------------------------------
     # TABLE INITIALIZATION
@@ -138,8 +130,6 @@ class AgentResultRepository:
 
         async with self.pool.connection() as conn:
             await conn.execute(query)
-
-        print("Agent result cache table initialized.")
 
     # --------------------------------------------------
     # GET CACHED RESULT
@@ -249,11 +239,6 @@ class AgentResultRepository:
                     prompt_version,
                 ),
             )
-
-        print(
-            f"[CACHE] Saved {agent_name} result "
-            f"for business {business_id}."
-        )
 
 
 # Shared repository instance used by the workflow.

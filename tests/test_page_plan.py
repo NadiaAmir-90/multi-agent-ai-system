@@ -50,15 +50,17 @@ class PagePlanning(unittest.IsolatedAsyncioTestCase):
             brand_guidelines=brand,
             brand_approved=True,
         )
-        with patch.object(
-            manager,
-            "get_cached_agent_result",
-            AsyncMock(return_value=(None, "key", False)),
-        ), patch.object(
-            manager, "wireframe_agent", AsyncMock(side_effect=[wrong, correct])
-        ) as agent, patch.object(
-            manager, "save_agent_result", AsyncMock()
-        ) as save:
+        with (
+            patch.object(
+                manager,
+                "get_cached_agent_result",
+                AsyncMock(return_value=(None, "key", False)),
+            ),
+            patch.object(
+                manager, "wireframe_agent", AsyncMock(side_effect=[wrong, correct])
+            ) as agent,
+            patch.object(manager, "save_agent_result", AsyncMock()) as save,
+        ):
             result = await manager.wireframe_node(state)
         self.assertEqual(agent.await_count, 2)
         self.assertEqual(

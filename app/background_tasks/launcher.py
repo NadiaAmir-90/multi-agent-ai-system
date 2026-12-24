@@ -18,7 +18,6 @@ def run():
     children = []
 
     def start(name, *cmd):
-        print("Starting", name, flush=True)
         p = subprocess.Popen(cmd, start_new_session=os.name != "nt")
         children.append((name, p))
         return p
@@ -105,10 +104,7 @@ def run():
             "--port",
             "8000",
         )
-        print(
-            "Studio at http://127.0.0.1:8000   API docs at http://127.0.0.1:8000/docs",
-            flush=True,
-        )
+
         while True:
             time.sleep(0.5)
             check()

@@ -3,15 +3,11 @@ from app.utils.usage import project_scope
 import asyncio
 import json
 from uuid import uuid4
-
 from langgraph.types import Command
-
 from app.graphs.execution_graphs.manager import create_website_builder, resume_build
-
 from app.database.agent_result_repository import (
     agent_result_repository,
 )
-
 
 # =====================================================
 # HELPER: PRINT RESULTS
@@ -19,26 +15,8 @@ from app.database.agent_result_repository import (
 
 def print_result(title, result):
 
-    print(f"\n========== {title} ==========")
-
     if result is None:
-        print("No result available.")
         return
-
-    if hasattr(result, "model_dump_json"):
-
-        print(result.model_dump_json(indent=2))
-
-    else:
-
-        print(
-            json.dumps(
-                result,
-                indent=2,
-                ensure_ascii=False,
-                default=str,
-            )
-        )
 
 
 # =====================================================
@@ -80,7 +58,6 @@ async def run_build(business_id, thread_id, resume_thread):
         # 1. Initialize Agent Result Repository
         # ---------------------------------------------
 
-        print("\nConnecting to Agent Result Repository...")
 
         await agent_result_repository.open()
 
@@ -88,33 +65,21 @@ async def run_build(business_id, thread_id, resume_thread):
 
         await agent_result_repository.initialize()
 
-        print("Agent Result Repository ready.")
 
         # ---------------------------------------------
         # 2. Initialize LangGraph Checkpointer
         # ---------------------------------------------
 
-        print("\nInitializing Website Builder...")
-
         website_builder, checkpointer_context = (
             await create_website_builder()
         )
 
-        print("Website Builder initialized.")
 
         # ---------------------------------------------
         # 3. Workflow Configuration
         # ---------------------------------------------
 
-        # Stable ID across all runs for this business.
-        #
-        # This enables PostgreSQL result-cache reuse.
-
-        # New thread ID for this independent execution.
-        #
-        # Keep this same ID when resuming human approval.
-
-
+     
 
         config = {
             "configurable": {
@@ -122,14 +87,9 @@ async def run_build(business_id, thread_id, resume_thread):
             }
         }
 
-        print("\nBusiness ID:", business_id)
-        print("Workflow Thread ID:", thread_id)
-
         # ---------------------------------------------
         # 4. Initial Workflow Execution
         # ---------------------------------------------
-
-        print("\nStarting Website Builder Workflow...")
 
         initial_state = {
             "business_id": business_id,
@@ -145,14 +105,10 @@ async def run_build(business_id, thread_id, resume_thread):
 
             approval_data = result["__interrupt__"][0].value
 
-            print("\n========== BRAND GUIDELINES REVIEW ==========")
-
             print_result(
                "BRAND GUIDELINES",
                 approval_data["brand_guidelines"],
             )
-
-            print("\n=============================================")
 
             choice = input(
                 "\nApprove or Reject? (approve/reject): "
@@ -172,7 +128,6 @@ async def run_build(business_id, thread_id, resume_thread):
                 ).strip()
 
                 if not feedback:
-                    print("Feedback is required. Please try again.")
                     continue
 
                 resume_data = {
@@ -182,7 +137,6 @@ async def run_build(business_id, thread_id, resume_thread):
 
             else:
 
-                print("Invalid choice. Please try again.")
                 continue
 
             result = await website_builder.ainvoke(
@@ -196,21 +150,14 @@ async def run_build(business_id, thread_id, resume_thread):
 
         if result.get("analysis_error"):
 
-            print("\n========== ANALYSIS FAILED ==========")
-
-            print(result["analysis_error"])
 
         elif result.get("generation_error"):
-            print(result["generation_error"])
             print_result("GENERATION ERRORS", result["generation_errors"])
         elif result.get("qa_report"):
             report = result["qa_report"]
-            print("Static QA passed" if report["passed"] else "Static QA failed")
             print_result("QA REPORT", report)
-            print("Website directory:", result["generated_website"]["directory"])
         else:
-            print("Workflow ended without a QA report.")
-
+           
         if result.get("brand_guidelines"):
 
             print_result(
@@ -224,8 +171,6 @@ async def run_build(business_id, thread_id, resume_thread):
                 "WEBSITE WIREFRAME",
                 result["wireframe"],
             )
-
-        print("\nWorkflow Thread ID:", thread_id)
 
     # ---------------------------------------------
     # 7. Close Database Connections
@@ -244,14 +189,6 @@ async def run_build(business_id, thread_id, resume_thread):
         if repository_opened:
 
             await agent_result_repository.close()
-
-        print("\nDatabase connections closed.")
-    
-
-    
-
-    print("\n========== FINAL GENERATION STATE ==========")
-    print(result.get("generated_website"))
 
 
 # =====================================================

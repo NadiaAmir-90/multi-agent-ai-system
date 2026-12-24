@@ -17,7 +17,9 @@ from app.schemas.design_schema import DesignOutput
 from app.schemas.image_schema import ImageOutput
 from app.schemas.wireframe_schema import WireframeOutput
 from app.graphs.generation_graphs.context_builder import to_dict
-from app.graphs.generation_graphs.generation_validation import validate_generation_outputs
+from app.graphs.generation_graphs.generation_validation import (
+    validate_generation_outputs,
+)
 from app.graphs.state import WebsiteBuilderState
 
 

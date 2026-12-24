@@ -4,7 +4,6 @@ from app.schemas.seo_schema import SEOAnalysisReport
 from app.system_prompts.SEO_prompt import SEO_SYSTEM_PROMPT
 from app.tools.research import seo_search
 
-
 # --------------------------------------------------
 # SEO Research Agent
 # --------------------------------------------------
@@ -52,6 +51,7 @@ Rules:
 # SEO Analyzer
 # --------------------------------------------------
 
+
 async def seo_analyzer(
     niche_analysis,
     revision_feedback: str | None = None,
@@ -91,7 +91,7 @@ Instructions:
 - Do not invent keyword metrics or unsupported facts.
 - Focus on findings relevant to this specific business.
 - If feedback is provided, incorporate it into the research.
-"""
+""",
                 }
             ]
         }
@@ -120,14 +120,12 @@ HUMAN REVISION FEEDBACK:
 
 Generate the final SEO analysis using the required schema.
 Preserve supported findings and do not invent information.
-"""
+""",
             },
         ]
     )
 
     if not isinstance(response, SEOAnalysisReport):
-        raise ValueError(
-            "SEO analysis did not return the expected Pydantic model."
-        )
+        raise ValueError("SEO analysis did not return the expected Pydantic model.")
 
     return response

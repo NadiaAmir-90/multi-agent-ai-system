@@ -27,19 +27,28 @@ class ManagerIntegration(SiteFixture, unittest.IsolatedAsyncioTestCase):
         self.old = old.compile(checkpointer=saver)
         await self.old.ainvoke(self.initial, self.config)
         self.graph = builder.compile(checkpointer=saver)
-        self.agents = {name: AsyncMock(return_value=schema.model_validate(self.results[name]))
-                       for name, schema in SCHEMAS.items()}
+        self.agents = {
+            name: AsyncMock(return_value=schema.model_validate(self.results[name]))
+            for name, schema in SCHEMAS.items()
+        }
         self.planner = mock_plan(self)
         self.enterContext(patch.dict(AGENT_REGISTRY, self.agents))
         self.root = Path.cwd() / f"manager-test-{uuid4().hex}"
         self.root.mkdir()
         self.addCleanup(rmtree, self.root)
-        self.render = self.enterContext(patch(
-            "app.agents.execution_agents.website_generator.render_website",
-            side_effect=lambda state: render_website(state, self.root)))
+        self.render = self.enterContext(
+            patch(
+                "app.agents.execution_agents.website_generator.render_website",
+                side_effect=lambda state: render_website(state, self.root),
+            )
+        )
         for name in ("wireframe_agent", "brand_guidelines_agent"):
-            self.enterContext(patch("app.graphs.execution_graphs.manager." + name,
-                                    side_effect=AssertionError("Upstream rerun")))
+            self.enterContext(
+                patch(
+                    "app.graphs.execution_graphs.manager." + name,
+                    side_effect=AssertionError("Upstream rerun"),
+                )
+            )
 
     async def test_legacy_and_completed(self):
         result = await resume_build(self.graph, self.config, "test")

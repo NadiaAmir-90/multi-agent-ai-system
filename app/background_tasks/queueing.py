@@ -14,7 +14,6 @@ from redis import Redis
 from filelock import Timeout
 
 
-
 from app.web.store import (
     STORE,
     TOKEN,
@@ -25,7 +24,6 @@ from app.web.store import (
 )
 from app.web.jobs import execute, say
 from app.web.runner import repository, saved_graph
-
 
 load_dotenv()
 log = logging.getLogger(__name__)

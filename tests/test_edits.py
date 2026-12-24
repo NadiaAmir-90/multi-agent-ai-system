@@ -51,7 +51,9 @@ class Edits(Flow, unittest.TestCase):
 
     def test_literal_question_and_undo(self):
         original = self.saved()
-        with patch("app.graphs.edit_graphs.edit.render_incremental", side_effect=AssertionError):
+        with patch(
+            "app.graphs.edit_graphs.edit.render_incremental", side_effect=AssertionError
+        ):
             reply = self.edit("What is the current homepage hero heading?", "answer")
         self.assertIn("Welcome to Spice Garden", reply["message"])
         self.assertEqual(reply["evidence"], ["home-hero-heading"])
@@ -422,10 +424,12 @@ class Edits(Flow, unittest.TestCase):
             message="Rewrite the homepage hero heading", revision=2, request_id=uuid4()
         )
         state = dict(job=job, doc=job["_document"], request=req)
-        with patch(
-            "app.agents.edit_agents.edit_specialists.bind_model"
-        ) as bind, patch(
-            "app.database.retrieval.search", return_value=("lexical", {"copy:hero": 1})
+        with (
+            patch("app.agents.edit_agents.edit_specialists.bind_model") as bind,
+            patch(
+                "app.database.retrieval.search",
+                return_value=("lexical", {"copy:hero": 1}),
+            ),
         ):
             send = bind.return_value.ainvoke = AsyncMock(
                 return_value=Wording(text="The Sylhet table")

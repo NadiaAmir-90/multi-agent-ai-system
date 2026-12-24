@@ -2,7 +2,6 @@
 
 from app.utils.usage import metered
 from typing import Any
-
 from langgraph.graph import StateGraph, START, END
 from langgraph.types import Send, interrupt
 
@@ -151,9 +150,6 @@ async def get_cached_agent_result(
     )
 
     if cached is None:
-
-        print(f"[CACHE MISS] {agent_name}")
-
         return None, input_hash, False
 
     try:
@@ -161,9 +157,6 @@ async def get_cached_agent_result(
         result = result_model.model_validate(
             cached["output"]
         )
-
-        print(f"[CACHE HIT] {agent_name}")
-
         return result, input_hash, True
 
     except Exception as error:
@@ -220,7 +213,6 @@ async def analysis_node(state: WebsiteBuilderState):
     business_id = state["business_id"]
     feedback = state.get("analysis_feedback")
 
-    print("\n========== NICHE ANALYSIS ==========")
 
     # ---------------------------------------------
     # 1. Prepare niche input
@@ -250,11 +242,8 @@ async def analysis_node(state: WebsiteBuilderState):
 
     if niche_cache_hit:
 
-        print("\nReusing saved Niche Analysis.")
 
     else:
-
-        print("\nStarting Niche Analysis...")
 
         niche_result = await niche_analyzer(
             business_information=state["business_information"],
@@ -268,7 +257,6 @@ async def analysis_node(state: WebsiteBuilderState):
             result=niche_result,
         )
 
-    print("\nNiche Analysis ready.")
 
     # ---------------------------------------------
     # 4. Prepare worker input
@@ -315,7 +303,6 @@ async def analysis_node(state: WebsiteBuilderState):
                 "status": "pending",
             }
 
-    print("\nWorkers requiring execution:", pending_workers)
 
     return {
         "niche_analysis": niche_result,
@@ -376,13 +363,10 @@ def dispatch_workers(state: WebsiteBuilderState):
 
     if not pending_workers:
 
-        print("\nAll worker results were found in cache.")
-
         # No workers need to execute.
         # Continue directly to the evaluation node.
         return "evaluate_workers"
 
-    print(f"\nDispatching workers: {pending_workers}")
 
     return make_worker_sends(state)
 
@@ -398,8 +382,6 @@ async def analysis_worker(state: WebsiteBuilderState):
 
     business_id = state["business_id"]
     input_hash = state["input_hash"]
-
-    print(f"\nStarting {worker_name.capitalize()} Agent...")
 
     # ---------------------------------------------
     # 1. Execute the appropriate agent
@@ -436,10 +418,6 @@ async def analysis_worker(state: WebsiteBuilderState):
 
     except Exception as error:
 
-        print(
-            f"{worker_name.capitalize()} Agent failed: {type(error).__name__}"
-        )
-
         return {
             "worker_results": {
                 worker_name: {
@@ -460,8 +438,6 @@ async def analysis_worker(state: WebsiteBuilderState):
         result=result,
     )
 
-    print(f"{worker_name.capitalize()} Agent completed.")
-
     return {
         "worker_results": {
             worker_name: {
@@ -477,8 +453,6 @@ async def analysis_worker(state: WebsiteBuilderState):
 # =====================================================
 
 def evaluate_workers(state: WebsiteBuilderState):
-
-    print("\nManager evaluating worker results...")
 
     worker_results = state["worker_results"]
 
@@ -505,9 +479,6 @@ def evaluate_workers(state: WebsiteBuilderState):
         status = result.get("status")
 
         if status == "success":
-
-            print(f"{worker_name}: SUCCESS")
-
             continue
 
         if status != "failed":
@@ -515,10 +486,6 @@ def evaluate_workers(state: WebsiteBuilderState):
             # An unexpected missing/pending status is treated
             # as a failure rather than approving incomplete data.
             permanently_failed.append(worker_name)
-
-            print(
-                f"{worker_name}: No successful result available."
-            )
 
             continue
 
@@ -535,19 +502,10 @@ def evaluate_workers(state: WebsiteBuilderState):
                 current_attempts + 1
             )
 
-            print(
-                f"{worker_name}: FAILED. "
-                f"Scheduling retry {current_attempts + 1}."
-            )
-
         else:
 
             permanently_failed.append(worker_name)
 
-            print(
-                f"{worker_name}: FAILED. "
-                "Maximum retries reached."
-            )
 
     # ---------------------------------------------
     # Retry only failed workers
@@ -584,8 +542,6 @@ def evaluate_workers(state: WebsiteBuilderState):
     # All workers succeeded
     # ---------------------------------------------
 
-    print("\nAll analysis workers completed successfully.")
-
     return {
         "pending_workers": [],
 
@@ -619,18 +575,12 @@ def route_after_worker_evaluation(
 
     if state.get("pending_workers"):
 
-        print("\nRetrying failed workers...")
-
         # Return Send objects for failed workers only.
         return make_worker_sends(state)
 
     if state.get("failed_workers"):
 
-        print("\nAnalysis could not be completed.")
-
         return "analysis_failed"
-
-    print("\nAnalysis completed. Starting Brand Guidelines.")
 
     return "brand_guidelines"
 
@@ -640,10 +590,6 @@ def route_after_worker_evaluation(
 # =====================================================
 
 def analysis_failed_node(state: WebsiteBuilderState):
-
-    print("\nAnalysis workflow stopped.")
-
-    print(state.get("analysis_error"))
 
     return {}
 
@@ -707,15 +653,7 @@ def brand_approval_node(state: WebsiteBuilderState):
 def route_after_brand_approval(state: WebsiteBuilderState):
 
     if state["brand_approved"]:
-
-        print("\nBrand Guidelines approved.")
-
         return "approved"
-
-    print(
-        "\nBrand Guidelines rejected. "
-        "Regenerating with user feedback..."
-    )
 
     return "revise"
 
@@ -755,8 +693,6 @@ async def brand_node(state: WebsiteBuilderState):
 
     else:
 
-        print("\nStarting Brand Guidelines Agent...")
-
         brand_result = await brand_guidelines_agent(
             business_information=state["business_information"],
             niche_analysis=state["niche_analysis"],
@@ -774,7 +710,6 @@ async def brand_node(state: WebsiteBuilderState):
             result=brand_result,
         )
 
-    print("\nBrand Guidelines ready.")
 
     return {
         "brand_guidelines": brand_result,
@@ -817,8 +752,6 @@ async def wireframe_node(state: WebsiteBuilderState):
         print("\nReusing saved Wireframe.")
 
     else:
-
-        print("\nStarting Wireframe Agent...")
 
         for attempt in range(2):
             try:

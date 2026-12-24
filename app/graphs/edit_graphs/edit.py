@@ -14,7 +14,9 @@ from app.agents.execution_agents.qa import inspect_website
 from app.schemas.edit_schema import EditPlan, EditResult, EditRequest, Clarify, Rejected
 from app.web import versions
 from app.graphs.execution_graphs.intake import Brief
-from app.graphs.generation_graphs.generation_validation import validate_generation_outputs
+from app.graphs.generation_graphs.generation_validation import (
+    validate_generation_outputs,
+)
 
 
 class State(TypedDict, total=False):

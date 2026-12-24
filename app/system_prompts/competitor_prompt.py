@@ -1,4 +1,3 @@
-
 # COMPETITOR_SYSTEM_PROMPT = """
 # # Role: Competitor Analysis Agent
 
@@ -111,7 +110,6 @@
 # the Website Builder understand the competitive landscape and
 # create a website that differentiates the target business.
 # """
-
 
 
 COMPETITOR_SYSTEM_PROMPT = """

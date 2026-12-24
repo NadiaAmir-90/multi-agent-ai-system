@@ -1,4 +1,3 @@
-
 # SEO_SYSTEM_PROMPT = """
 # # Role: SEO Research Agent
 
@@ -190,8 +189,6 @@
 # Your final objective is to provide actionable SEO research
 # that the Website Builder can use to create an optimized website.
 # """
-
-
 
 
 SEO_SYSTEM_PROMPT = """

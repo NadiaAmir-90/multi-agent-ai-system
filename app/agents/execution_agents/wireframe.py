@@ -11,30 +11,22 @@ from app.system_prompts.wireframe_prompt import (
     WIREFRAME_REVISION_INSTRUCTIONS,
 )
 
-
 # =====================================================
 # INPUT SERIALIZATION
 # =====================================================
+
 
 def to_json_compatible(value: Any) -> Any:
     """Recursively convert nested Pydantic models into JSON data."""
 
     if hasattr(value, "model_dump"):
-        return to_json_compatible(
-            value.model_dump(mode="json")
-        )
+        return to_json_compatible(value.model_dump(mode="json"))
 
     if isinstance(value, dict):
-        return {
-            key: to_json_compatible(item)
-            for key, item in value.items()
-        }
+        return {key: to_json_compatible(item) for key, item in value.items()}
 
     if isinstance(value, (list, tuple)):
-        return [
-            to_json_compatible(item)
-            for item in value
-        ]
+        return [to_json_compatible(item) for item in value]
 
     return value
 
@@ -54,7 +46,9 @@ def serialize_input(data: Any) -> str:
 # =====================================================
 
 # The entire multi-page wireframe is one response. Other workers keep their smaller budget.
-wireframe_structured_llm = structured_llm.model_copy(update={"max_tokens": 12000}).with_structured_output(
+wireframe_structured_llm = structured_llm.model_copy(
+    update={"max_tokens": 12000}
+).with_structured_output(
     WireframeOutput,
     method="json_schema",
     strict=True,
@@ -64,6 +58,7 @@ wireframe_structured_llm = structured_llm.model_copy(update={"max_tokens": 12000
 # =====================================================
 # WIREFRAME AGENT
 # =====================================================
+
 
 async def wireframe_agent(
     business_information: str,
@@ -83,22 +78,20 @@ async def wireframe_agent(
 
     input_data = {
         "business_information": business_information,
-
         "niche_analysis": niche_analysis,
-
         "audience_analysis": audience_analysis,
-
         "competitor_analysis": competitor_analysis,
-
         "seo_analysis": seo_analysis,
-
         "approved_brand_guidelines": brand_guidelines,
     }
 
     context = serialize_input(input_data)
     requested, _, _ = read_pages(business_information)
     if requested:
-        context += "\nUse these exact sitemap page names, with no extras: " + serialize_input(list(requested.values()))
+        context += (
+            "\nUse these exact sitemap page names, with no extras: "
+            + serialize_input(list(requested.values()))
+        )
 
     # -------------------------------------------------
     # 2. Prepare revision instructions
@@ -193,8 +186,6 @@ Return the complete WireframeOutput.
     # 4. Generate structured wireframe
     # -------------------------------------------------
 
-    print("\nGenerating complete page-by-page wireframes...")
-
     response = await wireframe_structured_llm.ainvoke(
         [
             {
@@ -219,67 +210,34 @@ Return the complete WireframeOutput.
     if not isinstance(response, WireframeOutput):
 
         raise ValueError(
-            "Wireframe Agent did not return the expected "
-            "WireframeOutput model."
+            "Wireframe Agent did not return the expected " "WireframeOutput model."
         )
 
     # Cross-field validation runs when the model is created.
     check_requested_pages(response, requested)
     # Check page coverage again for a clear diagnostic.
-    sitemap_page_ids = {
-        page.page_id
-        for page in response.sitemap
-    }
+    sitemap_page_ids = {page.page_id for page in response.sitemap}
 
-    wireframe_page_ids = {
-        page.page_id
-        for page in response.page_wireframes
-    }
+    wireframe_page_ids = {page.page_id for page in response.page_wireframes}
 
     if sitemap_page_ids != wireframe_page_ids:
 
         missing = sitemap_page_ids - wireframe_page_ids
 
         raise ValueError(
-            "Incomplete page wireframes. Missing: "
-            + ", ".join(sorted(missing))
+            "Incomplete page wireframes. Missing: " + ", ".join(sorted(missing))
         )
 
     # -------------------------------------------------
     # 6. Execution summary
     # -------------------------------------------------
 
-    total_sections = sum(
-        len(page.sections)
-        for page in response.page_wireframes
-    )
+    total_sections = sum(len(page.sections) for page in response.page_wireframes)
 
     total_images = sum(
         len(section.image_requirements)
         for page in response.page_wireframes
         for section in page.sections
     )
-
-    print("\nWireframe Agent completed successfully.")
-
-    print(f"Total pages: {len(response.sitemap)}")
-
-    print(
-        f"Generated page wireframes: "
-        f"{len(response.page_wireframes)}"
-    )
-
-    print(f"Total sections: {total_sections}")
-
-    print(f"Total image requirements: {total_images}")
-
-    print("\nPage breakdown:")
-
-    for page in response.page_wireframes:
-
-        print(
-            f"- {page.page_name}: "
-            f"{len(page.sections)} sections"
-        )
 
     return response
