@@ -69,9 +69,23 @@ async def _request_page(
         schema = RequestedPage
 
     payload = json.dumps(context, ensure_ascii=False, allow_nan=False)
+
+    system_prompt = prompt
+    previous_error = context.get("previous_error")
+
+    if previous_error:
+        system_prompt += (
+            "\n\nIMPORTANT: Your previous output failed validation."
+            f"\nValidation error: {previous_error}"
+            "\nCorrect this exact issue."
+            "\nReturn exactly one requested page."
+            "\nPreserve every page_id and section_id."
+            "\nDo not add, remove, rename, or duplicate sections."
+        )
+
     response = await bind_model(schema).ainvoke(
         [
-            {"role": "system", "content": prompt},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": payload},
         ]
     )

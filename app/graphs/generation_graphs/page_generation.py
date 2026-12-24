@@ -92,16 +92,28 @@ async def run_leaf(state: WebsiteBuilderState, registry):
             response = await registry[role](context)
             raw = response.model_dump(mode="json")
         except ValidationError as exc:
-            issue = exc.errors(include_input=False)[0]
-            row["error"] = f"Invalid output at {issue['loc']}: {issue['type']}"
+            issues = exc.errors(include_input=False)
+            details = " | ".join(
+                f"location={issue['loc']}, "
+                f"type={issue['type']}, "
+                f"message={issue['msg']}"
+                for issue in issues
+            )
+            row["error"] = f"Validation failed: {details}"
         except Exception as exc:
             row["error"] = f"Generation failed ({type(exc).__name__})."
         else:
             try:
                 row["result"] = validate_leaf(role, raw, state["page_spec"], context)
             except ValidationError as exc:
-                issue = exc.errors(include_input=False)[0]
-                row["error"] = f"Invalid output at {issue['loc']}: {issue['type']}"
+                issues = exc.errors(include_input=False)
+                details = " | ".join(
+                    f"location={issue['loc']}, "
+                    f"type={issue['type']}, "
+                    f"message={issue['msg']}"
+                    for issue in issues
+                )
+                row["error"] = f"Validation failed: {details}"
             except ValueError as exc:
                 row["error"] = str(exc)[:250]
     if "error" in row:
