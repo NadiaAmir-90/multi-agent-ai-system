@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+from shutil import copyfile
 from hashlib import sha256
 from html import escape
 from pathlib import Path
@@ -15,9 +16,9 @@ from app.schemas.content_schema import ContentOutput
 from app.schemas.design_schema import DesignOutput
 from app.schemas.image_schema import ImageOutput
 from app.schemas.wireframe_schema import WireframeOutput
-from app.workflows.context_builder import to_dict
-from app.workflows.generation_validation import validate_generation_outputs
-from app.workflows.state import WebsiteBuilderState
+from app.graphs.generation_graphs.context_builder import to_dict
+from app.graphs.generation_graphs.generation_validation import validate_generation_outputs
+from app.graphs.state import WebsiteBuilderState
 
 
 def _routes(pages):
@@ -39,11 +40,35 @@ def _routes(pages):
 
 
 def render_website(
+    state, output_root=Path("generated_sites"), *, previous=None, photo_mode=None
+):
+    return _render(state, output_root, previous=previous, photo_mode=photo_mode)
+
+
+def render_incremental(
+    state, previous, changed_pages, *, navigation=False, replace=(), photo_mode=None
+):
+    """Rebuild only dirty bodies. Each candidate owns all its files."""
+    return _render(
+        state,
+        Path("generated_sites"),
+        previous=Path(previous),
+        changed_pages=set(changed_pages),
+        navigation=navigation,
+        replace=set(replace),
+        photo_mode=photo_mode,
+    )
+
+
+def _render(
     state: WebsiteBuilderState,
     output_root=Path("generated_sites"),
     *,
     previous=None,
     photo_mode=None,
+    changed_pages=None,
+    navigation=False,
+    replace=(),
 ) -> dict:
     """Write a fresh build, leaving previous exports intact."""
     if not state.get("generation_validated") or not state.get("brand_approved"):
@@ -65,7 +90,26 @@ def render_website(
     layouts = {s.section_id: s for p in design.pages for s in p.sections}
     assets = {a.asset_id: a for a in images.assets}
     ids = Elements()
-    photos, photo_files = source_photos(state, images, previous, photo_mode)
+    copies_on_disk = []
+    if changed_pages is not None:
+        old = json.loads((previous / "data/website.json").read_text(encoding="utf-8"))
+        if any(routes.get(pid) != route for pid, route in old["pages"].items()):
+            raise ValueError("Existing page routes changed.")
+        registry = json.loads(
+            (previous / "data/elements.json").read_text(encoding="utf-8")
+        )
+        ids.rows = {
+            key: row
+            for key, row in registry.items()
+            if row["page"] not in changed_pages
+            and not (navigation and row["page"] == "site")
+        }
+    photos, photo_files = source_photos(
+        state, images, previous, photo_mode, replace=replace
+    )
+    for key, text in state.get("photo_alt", {}).items():
+        if key in photos:
+            photos[key]["alt"] = text
     sources = resolve_assets(images, photos)
     links = [(p.page_id, p.page_name) for p in wire.sitemap]
     menu = [
@@ -110,6 +154,25 @@ def render_website(
         )
     }
     for page in wire.page_wireframes:
+        if changed_pages is not None and page.page_id not in changed_pages:
+            name = routes[page.page_id]
+            if not navigation:
+                copies_on_disk.append(name)
+            else:
+                html = (previous / name).read_text(encoding="utf-8")
+                for tag, snippet in (
+                    ("header", header(brand, menu, page.page_id, routes, ids)),
+                    ("footer", footer(brand, links, routes, ids)),
+                ):
+                    html = re.sub(
+                        rf"<{tag}\b.*?</{tag}>",
+                        lambda _: snippet,
+                        html,
+                        count=1,
+                        flags=re.S,
+                    )
+                files[name] = html
+            continue
         meta = metadata[page.page_id]
         hero = routes[page.page_id] == "index.html" and bool(
             copies[page.sections[0].section_id].heading
@@ -161,6 +224,8 @@ def render_website(
         raise ValueError("Invalid business directory")
     build = folder / f"site-{uuid4().hex}"
     build.mkdir()
+    for name in copies_on_disk:
+        copyfile(previous / name, build / name)
     for src, data in photo_files.items():
         target = build / src
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -168,6 +233,11 @@ def render_website(
     for name, contents in files.items():
         target = build / name
         target.parent.mkdir(parents=True, exist_ok=True)
+        if changed_pages is not None and name.startswith("data/"):
+            prior = previous / name
+            if json.loads(prior.read_text(encoding="utf-8")) == json.loads(contents):
+                copyfile(prior, target)
+                continue
         target.write_text(contents, encoding="utf-8")
     return {
         "directory": str(build),

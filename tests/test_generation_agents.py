@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 
-from app.workflows.website_generation import AGENT_REGISTRY, generation_worker
+from app.graphs.generation_graphs.website_generation import AGENT_REGISTRY, generation_worker
 from app.agents.execution_agents import generation
 
 

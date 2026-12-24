@@ -10,8 +10,8 @@ from app.schemas.competitor_schema import CompetitorAnalysisReport
 from app.schemas.niche_schema import NicheAnalysis
 from app.schemas.seo_schema import SEOAnalysisReport
 from app.schemas.wireframe_schema import WireframeOutput
-from app.workflows.context_builder import to_dict
-from app.workflows.generation_validation import SCHEMAS, validate_generation_outputs
+from app.graphs.generation_graphs.context_builder import to_dict
+from app.graphs.generation_graphs.generation_validation import SCHEMAS, validate_generation_outputs
 
 RESEARCH = dict(
     niche=NicheAnalysis,

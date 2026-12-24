@@ -1,187 +1,6 @@
-
-# import json
-
-# from app.utils.llm import research_llm
-
-# from app.schemas.wireframe_schema import WireframeOutput
-
-# from app.system_prompts.wireframe_prompt import (
-#     WIREFRAME_SYSTEM_PROMPT
-# )
-
-
-# wireframe_llm = research_llm.with_structured_output(
-#     WireframeOutput
-# )
-
-
-# def serialize_input(data):
-
-#     if hasattr(data, "model_dump"):
-#         data = data.model_dump(mode="json")
-
-#     return json.dumps(
-#         data,
-#         indent=2,
-#         ensure_ascii=False,
-#         default=str,
-#     )
-
-
-# async def wireframe_agent(
-#     business_information: str,
-#     niche_analysis,
-#     audience_analysis,
-#     competitor_analysis,
-#     seo_analysis,
-#     brand_guidelines,
-# ) -> WireframeOutput:
-
-#     input_data = {
-#         "business_information": business_information,
-#         "niche_analysis": niche_analysis,
-#         "audience_analysis": audience_analysis,
-#         "competitor_analysis": competitor_analysis,
-#         "seo_analysis": seo_analysis,
-#         "brand_guidelines": brand_guidelines,
-#     }
-
-#     response = await wireframe_llm.ainvoke(
-#         [
-#             {
-#                 "role": "system",
-#                 "content": WIREFRAME_SYSTEM_PROMPT,
-#             },
-#             {
-#                 "role": "user",
-#                 "content": f"""
-#                 Generate a complete website sitemap and
-#                 page-level wireframe using the following
-#                 business research and brand guidelines.
-
-#                 The brand guidelines have already been generated.
-#                 Use them as the source of truth for the
-#                 website's visual direction.
-
-#                 Input data:
-
-#                 {serialize_input(input_data)}
-#                 """
-#             }
-#         ]
-#     )
-
-#     return response
-
-
-
-# import json
-
-# from app.utils.llm import structured_llm
-# from app.schemas.wireframe_schema import WireframeOutput
-# from app.system_prompts.wireframe_prompt import WIREFRAME_SYSTEM_PROMPT
-
-
-# # --------------------------------------------------
-# # Input Serialization
-# # --------------------------------------------------
-
-# def serialize_input(data):
-#     """
-#     Convert Pydantic models or dictionaries into JSON text.
-#     """
-
-#     if hasattr(data, "model_dump"):
-#         data = data.model_dump(mode="json")
-
-#     return json.dumps(
-#         data,
-#         indent=2,
-#         ensure_ascii=False,
-#         default=str,
-#     )
-
-
-# # --------------------------------------------------
-# # Wireframe Structured Output Generator
-# # --------------------------------------------------
-
-# wireframe_structured_llm = structured_llm.with_structured_output(
-#     WireframeOutput,
-#     method="json_schema",
-#     strict=True,
-# )
-
-
-# # --------------------------------------------------
-# # Wireframe Agent
-# # --------------------------------------------------
-
-# async def wireframe_agent(
-#     business_information: str,
-#     niche_analysis,
-#     audience_analysis,
-#     competitor_analysis,
-#     seo_analysis,
-#     brand_guidelines,
-#     revision_feedback: str | None = None,
-# ) -> WireframeOutput:
-
-#     input_data = {
-#         "business_information": business_information,
-#         "niche_analysis": niche_analysis,
-#         "audience_analysis": audience_analysis,
-#         "competitor_analysis": competitor_analysis,
-#         "seo_analysis": seo_analysis,
-#         "brand_guidelines": brand_guidelines,
-#     }
-
-#     user_prompt = f"""
-# Generate a complete website sitemap and page-level wireframes
-# using the supplied business research and brand guidelines.
-
-# INPUT DATA:
-# {serialize_input(input_data)}
-
-# HUMAN REVISION FEEDBACK:
-# {revision_feedback or "No revision requested. Generate the initial wireframe."}
-
-# Requirements:
-# - Use the brand guidelines as the source of truth for visual direction.
-# - Align the sitemap with the business goals and target audience.
-# - Use SEO findings when defining page structure and content sections.
-# - Consider competitor gaps when planning website features.
-# - Give every page and section a clear purpose.
-# - Keep the page structure practical and relevant to the business.
-# - Avoid unnecessary pages and repeated sections.
-# - Follow the WireframeOutput schema and its field limits.
-# - Preserve existing correct findings when applying revision feedback.
-# """
-
-#     response = await wireframe_structured_llm.ainvoke(
-#         [
-#             {
-#                 "role": "system",
-#                 "content": WIREFRAME_SYSTEM_PROMPT,
-#             },
-#             {
-#                 "role": "user",
-#                 "content": user_prompt,
-#             },
-#         ]
-#     )
-
-#     if not isinstance(response, WireframeOutput):
-#         raise ValueError(
-#             "Wireframe generation did not return the expected Pydantic model."
-#         )
-
-#     return response
-
-
-
 import json
 from typing import Any
+from app.graphs.execution_graphs.page_plan import read_pages, check_requested_pages
 
 from app.utils.llm import structured_llm
 
@@ -277,6 +96,9 @@ async def wireframe_agent(
     }
 
     context = serialize_input(input_data)
+    requested, _, _ = read_pages(business_information)
+    if requested:
+        context += "\nUse these exact sitemap page names, with no extras: " + serialize_input(list(requested.values()))
 
     # -------------------------------------------------
     # 2. Prepare revision instructions
@@ -402,6 +224,7 @@ Return the complete WireframeOutput.
         )
 
     # Cross-field validation runs when the model is created.
+    check_requested_pages(response, requested)
     # Check page coverage again for a clear diagnostic.
     sitemap_page_ids = {
         page.page_id

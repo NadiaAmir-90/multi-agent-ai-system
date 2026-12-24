@@ -2,6 +2,7 @@
 
 from typing import Literal, Any
 from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.edit_schema import EditResult
 
 Mode = Literal["demo", "live"]
 Executor = Literal["local", "celery"]
@@ -51,6 +52,8 @@ class Health(BaseModel):
     ok: bool
     mode: Mode
     executor: Executor
+    database: bool | None = None
+    pgvector: bool | None = None
     redis: bool | None = None
     workers: int | None = None
     queue_depth: int | None = None
@@ -75,6 +78,7 @@ class Rollback(BaseModel):
 
 
 class Project(Step):
+    edit: EditResult | None = None
     page_tasks: dict[str, Any] | None = None
     id: str
     mode: Mode

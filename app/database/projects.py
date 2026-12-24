@@ -1,14 +1,17 @@
 """Durable live projects. These synchronous calls run in FastAPI's thread pool or Celery."""
 
 import os
+from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 from app.utils.usage import setup as setup_usage
+
 
 def connection():
     return psycopg.connect(
         os.environ["DATABASE_URL"], prepare_threshold=None, connect_timeout=10
     )
+
 
 def setup():
     with connection() as conn:
@@ -21,6 +24,25 @@ def setup():
             project_id text REFERENCES studio_projects(project_id) ON DELETE CASCADE,
             revision integer NOT NULL, snapshot jsonb NOT NULL, created_at timestamptz DEFAULT now(),
             PRIMARY KEY (project_id,revision))""")
+        conn.execute(
+            Path(__file__).with_name("edit_index.sql").read_text(encoding="utf-8")
+        )
+
+
+def readiness():
+    """Check the live storage used by projects, retrieval and checkpoints."""
+    with connection() as conn:
+        return conn.execute("""
+            SELECT to_regclass('studio_projects') IS NOT NULL
+               AND to_regclass('studio_versions') IS NOT NULL
+               AND to_regclass('studio_edit_sources') IS NOT NULL
+               AND to_regclass('agent_result_cache') IS NOT NULL
+               AND to_regclass('checkpoints') IS NOT NULL
+               AND to_regclass('checkpoint_writes') IS NOT NULL,
+               to_regtype('vector') IS NOT NULL
+               AND to_regclass('studio_edit_vectors') IS NOT NULL
+        """).fetchone()
+
 
 def get(pid):
     with connection() as conn:
@@ -30,8 +52,15 @@ def get(pid):
         return row[0] if row else None
 
 
-def upsert(job):
+def upsert(job, *, expected=None):
     with connection() as conn:
+        if expected is not None:
+            current = conn.execute(
+                "SELECT revision FROM studio_projects WHERE project_id=%s FOR UPDATE",
+                (job["id"],),
+            ).fetchone()
+            if not current or current[0] != expected:
+                raise ValueError("Project revision changed.")
         conn.execute(
             """INSERT INTO studio_projects (project_id,revision,status,job)
             VALUES (%s,%s,%s,%s) ON CONFLICT(project_id) DO UPDATE SET
@@ -39,11 +68,15 @@ def upsert(job):
             (job["id"], job["revision"], job["status"], Jsonb(job)),
         )
         if job["status"] == "ready" and job.get("_version"):
-            conn.execute(
+            inserted = conn.execute(
                 """INSERT INTO studio_versions(project_id,revision,snapshot)
-                VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""",
+                VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING revision""",
                 (job["id"], job["revision"], Jsonb(job["_version"])),
-            )
+            ).fetchone()
+            if inserted:
+                from app.database.retrieval import index_commit
+
+                index_commit(conn, job)
 
 
 def discard_submission(pid):

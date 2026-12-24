@@ -728,3 +728,5 @@ footer span {
     gap: 0;
   }
 }
+.editActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.qa { overflow-wrap: anywhere; }

@@ -28,13 +28,43 @@ def remember(job, action):
         k: job.get(k) for k in ("_directory", "_styles", "pages", "qa", "_document")
     }
     snapshot.update(
+        _decisions=job.get("_decisions", {}),
         action=action,
         hashes=digest(job["_directory"]),
         created_at=datetime.now(UTC).isoformat(),
     )
     job["_version"] = snapshot
     if job["mode"] == "demo":
-        job.setdefault("_history", {})[str(job["revision"])] = snapshot
+        job["_history"] = {**job.get("_history", {}), str(job["revision"]): snapshot}
+    sync_outputs(job)
+
+
+def sync_outputs(job):
+    import json
+
+    doc = job.get("_document")
+    if doc:
+        job["_outputs"] = dict(
+            job.get("_outputs", {}),
+            wireframe=doc["wireframe"],
+            brand=doc["brand_guidelines"],
+            global_design=doc.get("global_design_system"),
+            **doc["generation_results"],
+            render=dict(
+                pages=job["pages"],
+                photos=json.loads(
+                    (Path(job["_directory"]) / "data/photos.json").read_text(
+                        encoding="utf-8"
+                    )
+                ),
+            ),
+        )
+
+
+def version(job, revision):
+    if job["mode"] == "live":
+        return projects.version(job["id"], revision)
+    return job.get("_history", {}).get(str(revision))
 
 
 def history(job):
@@ -47,15 +77,14 @@ def history(job):
 
 
 def restore(job, revision):
-    old = (
-        projects.version(job["id"], revision)
-        if job["mode"] == "live"
-        else job.get("_history", {}).get(str(revision))
-    )
+    old = version(job, revision)
     if not old or not old["qa"]["passed"] or digest(old["_directory"]) != old["hashes"]:
         raise ValueError("Version missing or changed since QA.")
     for key in ("_directory", "_styles", "pages", "qa", "_document"):
         job[key] = old[key]
     job["_styles"] = job.get("_styles") or {}
+    job["_decisions"] = old.get("_decisions") or {}
+    job.pop("_last_target", None)
+    job.pop("edit", None)
     job["revision"] += 1
     remember(job, f"rollback to {revision}")

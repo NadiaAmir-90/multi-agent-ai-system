@@ -169,3 +169,21 @@ class TokenTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["status"] for r in rows], ["error", "ok"])
         self.assertEqual(rows[-1]["sdk_retry"], 1)
         self.assertEqual(usage.summarize(rows)["project"]["total_tokens"], 6)
+
+    async def test_concurrent_but_bounded(self):
+        with patch.dict(os.environ, STUDIO_LLM_CONCURRENCY="2", STUDIO_LLM_RPM="15"):
+            budget = llm._Budget()
+        ongoing = peak = 0
+        barrier = asyncio.Barrier(2)
+
+        async def request():
+            nonlocal ongoing, peak
+            async with budget.acquire():
+                ongoing += 1
+                peak = max(peak, ongoing)
+                await barrier.wait()
+                ongoing -= 1
+
+        async with asyncio.timeout(2):
+            await asyncio.gather(*(request() for _ in range(6)))
+        self.assertEqual(peak, 2)

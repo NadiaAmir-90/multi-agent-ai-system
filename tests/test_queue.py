@@ -20,7 +20,7 @@ class QueueAPI(unittest.TestCase):
         self.enterContext(
             patch.dict(os.environ, STUDIO_MODE="demo", STUDIO_EXECUTOR="celery")
         )
-        self.publish = self.enterContext(patch("app.queueing.publish"))
+        self.publish = self.enterContext(patch("app.background_tasks.queueing.publish"))
         self.client = self.enterContext(TestClient(app))
         self.assertEqual(self.client.get("/api/session").json()["executor"], "celery")
 
@@ -39,14 +39,14 @@ class QueueAPI(unittest.TestCase):
             "/api/projects/{pid}/task", self.client.get("/openapi.json").json()["paths"]
         )
         with patch(
-            "app.queueing.probe",
+            "app.background_tasks.queueing.probe",
             return_value=dict(redis=True, ok=False, workers=0, queue_depth=1),
         ):
             self.assertEqual(self.client.get("/api/health").status_code, 503)
 
     def test_cookie_is_required_for_progress(self):
         self.submit()
-        with patch("app.queueing.task_state", return_value="PENDING"):
+        with patch("app.background_tasks.queueing.task_state", return_value="PENDING"):
             response = self.client.get(self.url + "/task")
             self.assertEqual(response.json()["celery_state"], "PENDING")
             self.assertNotIn(self.job["_task"], response.text)
@@ -108,7 +108,7 @@ class QueueAPI(unittest.TestCase):
         self.assertNotEqual(new["_task"], self.job["_task"])
 
     def test_task_failure_and_stale_delivery(self):
-        from app import queueing
+        from app.background_tasks import queueing
 
         self.submit()
         self.enterContext(patch.object(queueing, "STORE", self.store))

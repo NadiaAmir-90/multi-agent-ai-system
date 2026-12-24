@@ -23,7 +23,8 @@ class Elements:
         if key in self.rows and (page != "site" or self.rows[key] != info):
             raise ValueError("Duplicate editable element: " + key)
         self.rows[key] = info
-        return f'id="el-{key}" data-element-id="{key}" data-edit="{kind}"'
+        html_id = esc(section) if kind == "section" else "el-" + key
+        return f'id="{html_id}" data-element-id="{key}" data-edit="{kind}"'
 
 
 def header(brand, menu, current, routes, ids):
@@ -115,6 +116,6 @@ def section(pid, copy, layout, assets, sources, routes, ids, hero):
         else ""
     )
     return (
-        f'<section class="{variant}" id="{esc(sid)}" data-layout="{esc(layout.layout_type)}">'
+        f'<section class="{variant}" {attrs("section","section")} data-layout="{esc(layout.layout_type)}">'
         f'<div class="wrap"><div class="{"split" if text and media else "stack"}">{body}</div>{more}</div></section>'
     )

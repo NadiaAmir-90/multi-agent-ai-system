@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import BaseModel
 
-from app.workflows import website_generation as workflow
+from app.graphs.generation_graphs import website_generation as workflow
 
 
 class Output(BaseModel):

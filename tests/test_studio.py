@@ -141,9 +141,9 @@ class Demo(Flow, unittest.TestCase):
 )
 class Postgres(Flow, unittest.TestCase):
     def test_full_manager(self):
-        from app.workflows import manager
-        from app.workflows.generation_validation import SCHEMAS
-        from app.workflows.website_generation import AGENT_REGISTRY
+        from app.graphs.execution_graphs import manager
+        from app.graphs.generation_graphs.generation_validation import SCHEMAS
+        from app.graphs.generation_graphs.website_generation import AGENT_REGISTRY
         from app.schemas.brand_schema import BrandGuidelines
         from app.schemas.wireframe_schema import WireframeOutput
 
@@ -213,6 +213,14 @@ class Postgres(Flow, unittest.TestCase):
         self.assertEqual(branding.await_args.kwargs["previous_brand"], brand)
         self.wait(self.reply("approve"), "ready")
         self.assertTrue(self.job["qa"]["passed"])
+        from app.database import projects
+
+        saved = projects.get(self.pid)
+        self.assertIn("audience", saved["_document"]["research"])
+        self.assertEqual(len(self.job["page_tasks"]), 3 * len(self.job["pages"]))
+        self.assertTrue(all(t["status"] == "done" for t in self.job["page_tasks"].values()))
+        self.assertIn("seo", workers["content"].await_args.args[0]["research_notes"])
+        self.assertNotIn("seo", workers["design"].await_args.args[0]["research_notes"])
         for agent in (*agents.values(), wire, planner):
             agent.assert_awaited_once()
         rows = self.client.get(self.url + "/agents").json()["checks"]

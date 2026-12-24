@@ -710,8 +710,9 @@ corresponding page_wireframes entry.
 
 PAGE SELECTION RESTRICTIONS:
 
-- Do not include a privacy_policy page in the sitemap.
-- Do not generate a privacy_policy page wireframe.
+- Follow an explicit user page list exactly, including requested secondary
+  pages. Use the niche, goals and research to select pages when unspecified.
+- Do not add a privacy policy unless requested. Flag missing policy text.
 - Do not create pages merely because they are common
   in other website templates.
 - Include a page only when it supports a genuine
@@ -721,8 +722,8 @@ Optional pages such as FAQ, Blog and Testimonials
 must be included only when justified by the
 available business information.
 
-Never create a Testimonials page without verified
-customer reviews.
+Never fabricate testimonials. If explicitly requested without verified
+reviews, mark the quotes as missing information.
 Never create a Blog page without supplied articles
 or an explicit content publishing requirement.
 
@@ -1122,8 +1123,7 @@ Before returning the result, verify:
 10. The approved brand guidelines are respected.
 11. No fixed business-specific template is assumed.
 12. No unsupported business facts are invented.
-14. No privacy_policy page exists in the sitemap
-    or page_wireframes.
+14. Unrequested privacy policy pages are excluded.
 
 15. Sitemap page IDs and page_wireframe page IDs
     match exactly.
@@ -1172,7 +1172,7 @@ REVISION RULES:
    - Generate exactly one corresponding page wireframe.
    - Add navigation only when appropriate.
 
-5. Do not introduce a privacy_policy page.
+5. Do not introduce an unrequested privacy policy page.
 
 6. Do not introduce unnecessary generic pages.
 
@@ -1196,7 +1196,7 @@ FINAL VALIDATION:
 - All navigation references are valid.
 - All functional requirement page references are valid.
 - All section IDs and asset IDs are globally unique.
-- No privacy_policy page exists.
+- No unrequested privacy policy page exists.
 
 Return the complete updated WireframeOutput.
 Do not include explanations outside the schema.

@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from app.workflows import website_generation as graph
-from app.workflows.generation_validation import SCHEMAS, validate_generation_outputs
+from app.graphs.generation_graphs import website_generation as graph
+from app.graphs.generation_graphs.generation_validation import SCHEMAS, validate_generation_outputs
 
 
 from generation_fixture import SiteFixture, mock_plan

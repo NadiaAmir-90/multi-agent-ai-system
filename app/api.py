@@ -15,7 +15,8 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.responses import FileResponse
 from app.database import projects
-from app.web import versions
+from app.web import versions, edits
+from app.schemas.edit_schema import EditRequest, EditResult
 from app.utils.usage import project_usage
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -23,7 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.web import demo
 from app.web.checks import report, Report
 from app.web.styles import restyle
-from app.workflows.plan import plan
+from app.graphs.execution_graphs.plan import plan
 from app.web.runner import connect
 from app.web.jobs import execute, say
 from app.web.store import (
@@ -75,6 +76,8 @@ def owned(request, pid):
         raise HTTPException(404, "Unknown project") from None
     if job["_owner"] != token or job["mode"] != request.app.state.mode:
         raise HTTPException(404, "Unknown project")
+    if job.get("_pending"):
+        job = edits.recover(STORE, job)
     if job["status"] == "running":
         if job.get("executor") == "celery":
             job = recover_if_abandoned(STORE, job)
@@ -98,6 +101,12 @@ async def lifespan(app):
     )
     if executor not in ("local", "celery"):
         raise RuntimeError("Choose STUDIO_EXECUTOR=local or celery")
+    if mode == "live" and executor == "celery":
+        initialized, _ = await asyncio.to_thread(projects.readiness)
+        if not initialized:
+            from app.database.initialize import initialize
+
+            await asyncio.to_thread(initialize)
     app.state.executor = executor
     app.state.mode = mode
     app.state.tasks = {}
@@ -164,6 +173,7 @@ async def start_session(request: Request, response: Response):
             "studio",
             secrets.token_hex(16),
             httponly=True,
+            secure=os.getenv("STUDIO_SECURE_COOKIE") == "1",
             samesite="strict",
             max_age=2592000,
         )
@@ -179,17 +189,27 @@ async def health(response: Response):
     """Check the selected executor. This does not contact any AI provider."""
     state = dict(executor=app.state.executor, mode=app.state.mode, ok=True)
     if app.state.executor == "celery":
-        from app.queueing import probe
+        from app.background_tasks.queueing import probe
 
         state.update(await asyncio.to_thread(probe))
-        if not state["ok"]:
-            response.status_code = 503
+    if app.state.mode == "live":
+        try:
+            database, vector = await asyncio.to_thread(projects.readiness)
+        except Exception as exc:
+            log.warning("Database readiness failed (%s)", type(exc).__name__)
+            database, vector = False, False
+        state.update(database=database, pgvector=vector)
+        state["ok"] = state["ok"] and database and (
+            vector or os.getenv("STUDIO_REQUIRE_VECTOR") != "1"
+        )
+    if not state["ok"]:
+        response.status_code = 503
     return state
 
 
 def submit(job):
     """Reserve one revision and publish under the same cross-process lock."""
-    from app.queueing import publish
+    from app.background_tasks.queueing import publish
 
     pid = job["id"]
     try:
@@ -201,6 +221,8 @@ def submit(job):
             if (prior or {"revision": 0})["revision"] != job["revision"] - 1:
                 raise HTTPException(409, "Project changed. Refresh before submitting.")
             save(STORE, job)
+            if job["executor"] == "local":
+                return
             try:
                 publish(pid, job["revision"], job["_task"])
             except Exception as exc:
@@ -245,10 +267,8 @@ async def launch(job, action):
         _action=action,
         _task=secrets.token_hex(16),
     )
-    if queued:
-        await asyncio.to_thread(submit, job)
-    else:
-        await asyncio.to_thread(save, STORE, job)
+    await asyncio.to_thread(submit, job)
+    if not queued:
         app.state.tasks[job["id"]] = asyncio.create_task(run_local(job, action))
     return visible(job)
 
@@ -296,7 +316,7 @@ async def task(request: Request, pid: str):
         started=job.get("_started"),
     )
     if job.get("executor") == "celery":
-        from app.queueing import task_state
+        from app.background_tasks.queueing import task_state
 
         result["celery_state"] = await asyncio.to_thread(task_state, job["_task"])
     return result
@@ -321,6 +341,16 @@ async def reply(request: Request, pid: str, data: Decision):
         raise HTTPException(422, "Enter your response.")
     if data.action == "clarify":
         job["_input"].append(data.text)
+    if data.action == "revise":
+        from app.graphs.execution_graphs.page_plan import revised_description
+
+        try:
+            description = revised_description(job["brief"]["description"], data.text)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if len(description) > 4000:
+            raise HTTPException(422, "Shorten the page list or description.")
+        job["brief"]["description"] = description
     if data.action in ("revise", "approve"):
         job["_approved"] = data.action == "approve"
         job["_feedback"] = data.text if data.action == "revise" else None
@@ -334,11 +364,24 @@ async def reply(request: Request, pid: str, data: Decision):
     return await launch(job, data.action)
 
 
+@app.post("/api/projects/{pid}/edit", response_model=EditResult, tags=["Website"])
+async def edit(request: Request, pid: str, data: EditRequest, response: Response):
+    job = await asyncio.to_thread(owned, request, pid)
+    result = await edits.submit(app, STORE, job, data)
+    if result.outcome == "pending":
+        response.status_code = 202
+    return result
+
+
 @app.post("/api/projects/{pid}/style", response_model=Project, tags=["Website"])
 def style(request: Request, pid: str, data: Style):
     """Edit a registered text element on an approved site and run QA again."""
     job = owned(request, pid)
-    if job["status"] != "ready" or job["revision"] != data.revision:
+    if (
+        job["status"] != "ready"
+        or job["revision"] != data.revision
+        or job.get("_pending")
+    ):
         raise HTTPException(409, "Refresh your project before editing.")
     doc = document(STORE, job)
     try:
@@ -351,15 +394,25 @@ def style(request: Request, pid: str, data: Style):
         )
     job["revision"] += 1
     job["_document"] = doc
-    versions.remember(job, "style " + data.target)
+    job["_last_target"] = data.target
+    job.pop("edit", None)
     say(job, f"{data.target} · {data.text}", "user")
     scope = " on all pages" if data.target.startswith("site-") else ""
     say(job, f"Updated {data.target}{scope}. Check the preview and export when ready.")
     try:
         with project_lock(STORE, pid):
-            if read(STORE, pid)["revision"] != data.revision:
+            current = read(STORE, pid)
+            if (
+                current["revision"] != data.revision
+                or current.get("_pending")
+                or current.get("_requests") != job.get("_requests")
+            ):
                 raise HTTPException(409, "Refresh before editing.")
-            save(STORE, job)
+            from app.database.memory import record_decision
+
+            record_decision(job, job["revision"], "style", data.target)
+            versions.remember(job, "style " + data.target)
+            save(STORE, job, expected=data.revision)
     except Timeout:
         raise HTTPException(409, "Another change is being saved.") from None
     return visible(job)
@@ -384,11 +437,15 @@ def rollback(request: Request, pid: str, data: Rollback):
     try:
         with project_lock(STORE, pid):
             job = owned(request, pid)
-            if job["status"] != "ready" or job["revision"] != data.revision:
+            if (
+                job["status"] != "ready"
+                or job["revision"] != data.revision
+                or job.get("_pending")
+            ):
                 raise HTTPException(409, "Refresh before restoring a version.")
             versions.restore(job, data.target_revision)
             say(job, f"Restored revision {data.target_revision}.")
-            save(STORE, job)
+            save(STORE, job, expected=data.revision)
             return visible(job)
     except Timeout:
         raise HTTPException(409, "A change is being saved.") from None
@@ -396,12 +453,16 @@ def rollback(request: Request, pid: str, data: Rollback):
         raise HTTPException(422, str(exc)) from exc
 
 
-def site_info(request, pid):
+def site_info(request, pid, revision=None):
     if pid == "example":
         return app.state.sample
     job = owned(request, pid)
     if job["status"] != "ready":
         raise HTTPException(409, "Preview unavailable")
+    if revision is not None and job["revision"] != revision:
+        job = versions.version(job, revision)
+        if not job or not job["qa"]["passed"]:
+            raise HTTPException(404)
     root = Path(job["_directory"]).resolve()
     if not root.is_relative_to(Path("generated_sites").resolve()):
         raise HTTPException(404)
@@ -431,9 +492,14 @@ def files(site, metadata=False):
 
 
 @app.get("/api/sites/{pid}/{asset:path}", tags=["Website"], response_class=FileResponse)
-def preview(request: Request, pid: str, asset: str):
+@app.get(
+    "/api/sites/{pid}/v/{revision}/{asset:path}",
+    tags=["Website"],
+    response_class=FileResponse,
+)
+def preview(request: Request, pid: str, asset: str, revision: int | None = None):
     """Serve one HTML, CSS or image file from the current checked build."""
-    path = files(site_info(request, pid)).get(asset)
+    path = files(site_info(request, pid, revision)).get(asset)
     if not path:
         raise HTTPException(404)
     return FileResponse(

@@ -23,7 +23,7 @@ def record(store, pid):
 
 
 def project_lock(store, pid):
-    return FileLock(str(record(store, pid)) + ".lock", timeout=0)
+    return FileLock(str(record(store, pid)) + ".lock", timeout=0, thread_local=False)
 
 
 def write(path, data):
@@ -40,15 +40,25 @@ def write(path, data):
             os.unlink(name)
             raise
     try:
-        os.replace(name, path)
+        # Windows can briefly deny replacement while a poll has the old file open.
+        for attempt in range(7):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                if os.name != "nt" or attempt == 6:
+                    raise
+                time.sleep(0.005 * 2**attempt)
     finally:
         Path(name).unlink(missing_ok=True)
 
 
-def save(store, job):
+def save(store, job, *, expected=None):
     if job["mode"] == "live":
-        projects.upsert(job)
+        projects.upsert(job, expected=expected)
     else:
+        if expected is not None and read(store, job["id"])["revision"] != expected:
+            raise ValueError("Project revision changed.")
         write(record(store, job["id"]), job)
 
 
@@ -59,7 +69,13 @@ def read(store, pid):
         if job:
             return job
     # Legacy single-process installations can still read their original project files.
-    return json.loads(path.read_text(encoding="utf-8"))
+    for attempt in range(6):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except PermissionError:
+            if os.name != "nt" or attempt == 5:
+                raise
+            time.sleep(0.005 * 2**attempt)
 
 
 def discard_submission(store, job):

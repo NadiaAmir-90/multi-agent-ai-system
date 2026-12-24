@@ -5,6 +5,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
+from html import escape
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -16,7 +17,7 @@ from app.utils.usage import metered
 from app.schemas.image_schema import ImageOutput
 from app.schemas.qa_schema import QAReport
 from app.schemas.wireframe_schema import WireframeOutput
-from app.workflows.state import WebsiteBuilderState
+from app.graphs.state import WebsiteBuilderState
 
 
 class Page(HTMLParser):
@@ -106,6 +107,7 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
         except json.JSONDecodeError:
             report.errors.append("Invalid photo manifest")
     copies = {s.section_id: s for p in content.pages for s in p.sections}
+    metadata = {p.page_id: p for p in content.pages}
     assets = {a.asset_id: a for a in images.assets}
     sections = {
         p.page_id: [s.section_id for s in p.sections] for p in wire.page_wireframes
@@ -235,7 +237,15 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
             key for key, meta in registry.items() if meta.get("page") in (pid, "site")
         }
         if observed != expected_ids or any(
-            page.ids["el-" + key] != 1 for key in observed
+            page.ids[
+                (
+                    registry[key]["section"]
+                    if registry[key]["kind"] == "section"
+                    else "el-" + key
+                )
+            ]
+            != 1
+            for key in observed
         ):
             error("Editable element manifest mismatch")
         for tag in ("header", "nav", "main", "footer", "title"):
@@ -243,6 +253,16 @@ def inspect_website(state: WebsiteBuilderState) -> QAReport:
                 error(f"Missing {tag}")
         if len(tags["h1"]) != 1 or not any(a.get("lang") for a in tags["html"]):
             error("Expected one h1 and a document language")
+        meta = metadata.get(pid)
+        if not meta or f"<title>{escape(meta.meta_title)}</title>" not in _read(
+            root, name, report
+        ):
+            error("SEO title differs from the page content")
+        if not meta or not any(
+            a.get("name") == "description" and a.get("content") == meta.meta_description
+            for a in tags["meta"]
+        ):
+            error("SEO description differs from the page content")
         if not any(a.get("data-page-id") == pid for a in tags["body"]):
             error("Incorrect page ID")
         if any(n > 1 for n in page.ids.values()):

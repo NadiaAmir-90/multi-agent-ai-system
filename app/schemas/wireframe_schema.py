@@ -435,8 +435,8 @@ class WireframeOutput(BaseModel):
         for page in self.page_wireframes:
             for section in page.sections:
                 for cta in section.cta_requirements:
-                    if cta.destination_page_id not in sitemap_ids:
-                        cta.destination_page_id = None
+                    if cta.destination_page_id is not None and cta.destination_page_id not in sitemap_ids:
+                        raise ValueError(f"Unknown CTA target for {section.section_id}.")
         # Functional requirement references
         for feature in self.functional_requirements:
             for page_id in feature.page_ids:

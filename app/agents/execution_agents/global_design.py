@@ -11,8 +11,8 @@ from app.agents.execution_agents.generation import bind_model
 from app.schemas.design_schema import GlobalDesignSystem
 from app.system_prompts.global_design_prompt import GLOBAL_DESIGN_PROMPT
 from app.utils.usage import metered
-from app.workflows.context_builder import build_design_context, to_dict
-from app.workflows.state import WebsiteBuilderState
+from app.graphs.generation_graphs.context_builder import build_design_context, to_dict
+from app.graphs.state import WebsiteBuilderState
 
 log = logging.getLogger(__name__)
 
@@ -178,9 +178,12 @@ async def global_design(state: WebsiteBuilderState):
         raise
     context.pop("competitor_analysis", None)
     context.pop("audience_analysis", None)
+    from app.database.memory import FIELDS, summaries
+
+    reports = summaries({name: state.get(name + "_analysis") for name in FIELDS})
     key = hashlib.sha256(
         json.dumps(
-            [state["business_id"], context, to_dict(state["wireframe"])],
+            [state["business_id"], context, to_dict(state["wireframe"]), reports],
             sort_keys=True,
             ensure_ascii=False,
         ).encode()

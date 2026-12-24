@@ -20,7 +20,7 @@ import unicodedata
 import httpx
 from PIL import Image, ImageOps
 
-from app.workflows.photo_plan import niche
+from app.graphs.execution_graphs.photo_plan import niche
 
 PHOTOS = Path(__file__).with_name("photos")
 PHOTO_ID = re.compile(r"[0-9]{1,14}")
@@ -318,24 +318,32 @@ def local_match(catalog, named, tags, topic, used):
     return None
 
 
-def source_photos(state, images, previous=None, mode=None):
+def source_photos(state, images, previous=None, mode=None, *, replace=()):
     """Return public photo metadata and private bytes. Style edits pin the original choices."""
     info = state.get("business_information", "")
     if not info or not images.assets:
         return {}, {}
+    photos, files, used, pinned, old = {}, {}, set(), set(), {}
     if previous is not None:
         saved = previous / "data/photos.json"
         if saved.is_file():
-            photos = json.loads(saved.read_text(encoding="utf-8"))
-            return photos, {
-                file_name(p): check_file(previous, p) for p in photos.values()
-            }
+            old = json.loads(saved.read_text(encoding="utf-8"))
+            manifest = json.loads(
+                (previous / "data/website.json").read_text(encoding="utf-8")
+            )
+            pinned = set(manifest["assets"]) - set(replace)
+            used.update(p["id"] for p in old.values())
+            for a in images.assets:
+                if a.asset_id in pinned and a.asset_id in old:
+                    photo = photos[a.asset_id] = old[a.asset_id]
+                    files[file_name(photo)] = check_file(previous, photo)
+            if all(a.asset_id in pinned for a in images.assets):
+                return photos, files
     category = niche(info)
     catalog = load_catalog()
     named = list(named_files())
     base = topic_for(category, catalog) or topic_for(info, catalog)
     mode = (mode or os.getenv("STUDIO_PHOTOS", "auto")).strip().lower()
-    photos, files, used = {}, {}, set()
     with ExitStack() as stack:
         provider = None
 
@@ -351,10 +359,13 @@ def source_photos(state, images, previous=None, mode=None):
                 return None
 
         for a in images.assets:
-            if a.source != "placeholder":
+            if a.source != "placeholder" or a.asset_id in pinned:
                 continue
-            topic = topic_for(" ".join(a.search_keywords), catalog) or base
-            tags = search_tags(a, category)
+            exact = a.asset_id in state.get("photo_subjects", ())
+            topic = topic_for(" ".join(a.search_keywords), catalog) or (
+                None if exact else base
+            )
+            tags = search_tags(a, "" if exact else category)
             if not tags and topic:
                 tags = words(topic)
             selected = remote(tags) if mode == "online" else None
@@ -362,10 +373,13 @@ def source_photos(state, images, previous=None, mode=None):
                 selected = local_match(catalog, named, tags, topic, used)
             if not selected and mode == "auto":
                 selected = remote(tags)
-            if not selected and used:
+            if not selected and a.asset_id in replace:
+                avoid = {old[a.asset_id]["id"]} if a.asset_id in old else set()
+                selected = local_match(catalog, named, tags, topic, avoid)
+            if not selected and used and a.asset_id not in replace:
                 # An already used subject match beats an unrelated photo.
                 selected = local_match(catalog, named, tags, topic, set())
-            if not selected:
+            if not selected and a.asset_id not in replace:
                 selected = local_match(catalog, [], [], "general", used)
             if not selected:
                 # resolve_assets supplies a valid inline placeholder; QA flags it.

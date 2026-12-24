@@ -8,10 +8,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import START, END, StateGraph
 
 from generation_fixture import SiteFixture, mock_plan
-from app.workflows.manager import builder, resume_build
-from app.workflows.state import WebsiteBuilderState
-from app.workflows.generation_validation import SCHEMAS
-from app.workflows.website_generation import AGENT_REGISTRY
+from app.graphs.execution_graphs.manager import builder, resume_build
+from app.graphs.state import WebsiteBuilderState
+from app.graphs.generation_graphs.generation_validation import SCHEMAS
+from app.graphs.generation_graphs.website_generation import AGENT_REGISTRY
 from app.agents.execution_agents.website_generator import render_website
 
 
@@ -38,7 +38,7 @@ class ManagerIntegration(SiteFixture, unittest.IsolatedAsyncioTestCase):
             "app.agents.execution_agents.website_generator.render_website",
             side_effect=lambda state: render_website(state, self.root)))
         for name in ("wireframe_agent", "brand_guidelines_agent"):
-            self.enterContext(patch("app.workflows.manager." + name,
+            self.enterContext(patch("app.graphs.execution_graphs.manager." + name,
                                     side_effect=AssertionError("Upstream rerun")))
 
     async def test_legacy_and_completed(self):

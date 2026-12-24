@@ -6,6 +6,8 @@ The Python backend uses FastAPI and LangGraph. The editor uses Next.js and TypeS
 
 [Architecture diagrams](PLANNED.md) · [Improvement roadmap](IMPROVEMENTS.md) · [Local API explorer](http://127.0.0.1:8000/docs)
 
+[Technical audit and test evidence](AUDIT.md) · [Production deployment](DEPLOYMENT.md)
+
 ## What you can do
 
 - Analyze a niche, audience, competition and search opportunities in live mode.
@@ -59,6 +61,8 @@ Name: Rupa Bangles | Niche: Jewelry | Description: Handcrafted bangles from Dhak
 ```
 
 Demo uses niche templates, including a Shop page for jewelry. Live planning uses the brief, research and approved brand. Review generated business claims before publishing.
+
+At brand review, a new explicit list such as `Pages: Home, Menu, Contact.` replaces the earlier list. Approve the revised brand to continue. The live build plan expands into page tasks once the wireframe is available.
 
 ## Edit a website
 
@@ -188,6 +192,8 @@ $env:DATABASE_URL = $env:TEST_CHECKPOINT_DSN
 For a manual browser check, repeat the [editing walkthrough](#edit-a-website), reload the preview and download the ZIP.
 
 ## Single-host deployment
+
+For a native Linux installation using the Studio launcher and systemd, see [DEPLOYMENT.md](DEPLOYMENT.md). It includes the authenticated gateway, model configuration, database role and extension setup, migrations, queue monitoring and acceptance checks. The commands below describe a private manual installation. Run `python -m app.database.initialize` in the configured virtual environment before starting separate services.
 
 No public live demo URL is documented. The [local demo](http://127.0.0.1:8000) is available after startup.
 

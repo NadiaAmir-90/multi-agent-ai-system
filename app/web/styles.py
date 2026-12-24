@@ -4,10 +4,11 @@ from copy import deepcopy
 from pathlib import Path
 import re
 import json
-from app.agents.execution_agents.website_generator import render_website
+from app.agents.execution_agents.website_generator import render_incremental
 from app.agents.execution_agents.qa import inspect_website
-from app.workflows.intake import Brief
+from app.graphs.execution_graphs.intake import Brief
 from app.renderer.theme import FONTS
+from app.web.versions import digest
 
 
 def parse_style(text):
@@ -36,11 +37,15 @@ def restyle(job, doc, target, text):
     current = Path(job["_directory"]).resolve()
     if not current.is_relative_to(Path("generated_sites").resolve()):
         raise ValueError("Unknown build.")
+    if job.get("_version") and job["_version"]["hashes"] != digest(current):
+        raise ValueError(
+            "The files changed after approval. Restore a checked version first."
+        )
     registry = json.loads((current / "data/elements.json").read_text(encoding="utf-8"))
     if registry.get(target, {}).get("kind") != "text":
         raise ValueError("Select an editable text element.")
     change = parse_style(text)
-    overrides = deepcopy(job.get("_styles", {}))
+    overrides = deepcopy(job.get("_styles") or {})
     if change:
         overrides.setdefault(target, {}).update(change)
     else:
@@ -53,7 +58,7 @@ def restyle(job, doc, target, text):
         generation_validated=True,
         brand_approved=True,
     )
-    site = state["generated_website"] = render_website(state, previous=current)
+    site = state["generated_website"] = render_incremental(state, current, set())
     root = Path(site["directory"])
     if (
         json.loads((root / "data/elements.json").read_text(encoding="utf-8"))

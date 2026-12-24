@@ -171,7 +171,7 @@ def fixture_system():
 def demo_leaves(site):
     from unittest.mock import AsyncMock
     from app.schemas.design_schema import PageDesign
-    from app.workflows.generation_validation import SCHEMAS
+    from app.graphs.generation_graphs.generation_validation import SCHEMAS
 
     def leaf(role):
         async def run(context):

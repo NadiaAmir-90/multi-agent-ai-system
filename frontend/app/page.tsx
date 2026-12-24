@@ -15,7 +15,7 @@ import {
   Gem,
   Eye,
 } from "lucide-react";
-import { api, type Session, type Job, type Brand } from "./client";
+import { api, type Session, type Job, type Brand, type Edit } from "./client";
 import { Preview } from "./Preview";
 import { SplitWorkspace } from "./SplitWorkspace";
 
@@ -101,6 +101,9 @@ export default function Studio() {
   const [tab, setTab] = useState("Chat"),
     [focus, setFocus] = useState(false);
   const [target, choose] = useState("");
+  const [activePage, setPage] = useState("");
+  const retry = useRef<{data:string; id:string} | null>(null);
+  const editing = job?.edit?.outcome === "pending";
   const input = useRef<HTMLTextAreaElement>(null),
     end = useRef<HTMLDivElement>(null);
   const ready = job?.status === "ready",
@@ -109,7 +112,7 @@ export default function Studio() {
   const canType =
     !!session &&
     !sending &&
-    (!job || review || job.status === "clarify" || (ready && target !== ""));
+    !editing && (!job || review || job.status === "clarify" || ready);
   const demo = session?.mode === "demo";
   useEffect(() => {
     let active = true;
@@ -140,7 +143,7 @@ export default function Studio() {
     };
   }, []);
   useEffect(() => {
-    if (!job || job.status !== "running") return;
+    if (!job || (job.status !== "running" && !editing)) return;
     let active = true;
     const poll = async () => {
       try {
@@ -161,7 +164,10 @@ export default function Studio() {
       active = false;
       clearTimeout(timer);
     };
-  }, [job]);
+  }, [job, editing]);
+  useEffect(() => {
+    if (job?.edit?.outcome === "applied") choose("");
+  }, [job?.revision]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
     if (ready) setFocus(false);
@@ -178,20 +184,29 @@ export default function Studio() {
     if (
       !session ||
       sending ||
+      editing ||
       running ||
-      (!text.trim() && action !== "approve" && action !== "resume")
+      (!text.trim() && !["approve","resume","undo"].includes(action))
     )
       return;
     setSending(true);
     setError("");
     try {
-      const next = ready
-        ? await api<Job>("projects/" + job.id + "/style", {
-            revision: job.revision,
-            target,
-            text: text.trim(),
-          })
-        : job
+      if (ready) {
+        const payload = {
+          revision: job.revision, message: action === "undo" ? "Undo the last edit" : text.trim(),
+          active_page_id: activePage || undefined,
+          selected_element_id: action === "undo" ? undefined : target || undefined,
+        };
+        const data = JSON.stringify(payload);
+        if (retry.current?.data !== data) retry.current = {data, id:crypto.randomUUID()};
+        await api<Edit>("projects/" + job.id + "/edit",{...payload, request_id:retry.current.id});
+        setJob(await api<Job>("projects/" + job.id));
+        retry.current = null;
+        if (action !== "undo") setText("");
+        return;
+      }
+      const next = job
           ? await api<Job>("projects/" + job.id + "/reply", {
               revision: job.revision,
               action,
@@ -218,6 +233,8 @@ export default function Studio() {
       return;
     localStorage.removeItem("loom-" + session?.mode);
     setJob(undefined);
+    setPage("");
+    retry.current = null;
     choose("");
     setText("");
     setError("");
@@ -260,7 +277,7 @@ export default function Studio() {
           )}
         </div>
       </header>
-      <nav className="tabs">
+      {ready && <nav className="tabs">
         {["Chat", "Preview"].map((t) => (
           <button
             key={t}
@@ -273,8 +290,8 @@ export default function Studio() {
             {t}
           </button>
         ))}
-      </nav>
-      <SplitWorkspace className={"workspace " + tab + (focus ? " focus" : "")}>
+      </nav>}
+      <SplitWorkspace className={"workspace " + (ready ? tab : "Chat") + (focus || !ready ? " focus" : "")}>
         <section className="chat" id="builder-chat">
           <div className="chathead">
             <MessagesSquare size={18} />
@@ -284,6 +301,8 @@ export default function Studio() {
             </span>
             <button
               className="icon toggle"
+              hidden={!ready}
+              disabled={!ready}
               title="Toggle preview"
               aria-label="Toggle preview"
               onClick={() => setFocus(!focus)}
@@ -349,10 +368,10 @@ export default function Studio() {
                     ))}
                   </details>
                 )}
-                {running && (
+                {(running || editing || (ready && sending)) && (
                   <div className="working" role="status">
                     <LoaderCircle size={17} className="spin" />
-                    {job.phase}…
+                    {ready ? "Checking your request and keeping the current preview open" : job.phase}…
                   </div>
                 )}
                 {review && job.brand && (
@@ -383,6 +402,9 @@ export default function Studio() {
                   </button>
                 )}
                 {ready && (
+                  <div className="editActions">
+                  <button className="outline" disabled={sending || editing}
+                    onClick={() => send("undo")}>Undo last edit</button>
                   <button
                     className="outline view"
                     onClick={() => setTab("Preview")}
@@ -390,6 +412,16 @@ export default function Studio() {
                     <Eye size={16} />
                     View website
                   </button>
+                  </div>
+                )}
+                {ready && job.edit && !editing && (
+                  <details className="qa">
+                    <summary>Revision {job.revision} · {job.edit.outcome} · {job.edit.latency_ms} ms</summary>
+                    <p>Retrieval · {job.edit.retrieval}</p>
+                    {!!job.edit.evidence.length && <p>Sources · {job.edit.evidence.join(", ")}</p>}
+                    {!!job.edit.agents.length && <p>Specialists · {job.edit.agents.join(", ")}</p>}
+                    {!!job.edit.changed_files.length && <p>Changed files · {job.edit.changed_files.join(", ")}</p>}
+                  </details>
                 )}
               </>
             )}
@@ -402,14 +434,9 @@ export default function Studio() {
                 <button onClick={() => location.reload()}>Refresh</button>
               </div>
             )}
-            {ready && !target ? (
-              <p className="hint">
-                Choose <b>Select text</b> in the preview to edit a font, size or
-                color.
-              </p>
-            ) : job?.status === "error" ? null : (
+            {job?.status === "error" ? null : (
               <>
-                {ready && (
+                {ready && target && (
                   <div className="target">
                     <b>{target}</b>
                     <button
@@ -419,7 +446,7 @@ export default function Studio() {
                         setError("");
                       }}
                     >
-                      Done
+                      Clear
                     </button>
                   </div>
                 )}
@@ -437,7 +464,7 @@ export default function Studio() {
                     value={text}
                     placeholder={
                       ready
-                        ? "Georgia 48px #195342"
+                        ? editing ? "An edit is in progress…" : "Ask about the site or describe a change…"
                         : running
                           ? "Working on your request…"
                           : review
@@ -461,7 +488,7 @@ export default function Studio() {
                   <div className="sendline">
                     <span>
                       {ready
-                        ? "Send styles or type reset"
+                        ? "Revision " + job.revision
                         : review
                           ? "Send to request changes"
                           : "Shift + Enter for a new line"}
@@ -478,8 +505,7 @@ export default function Studio() {
                 </form>
                 {ready ? (
                   <small>
-                    Georgia, Arial, Verdana, Tahoma, Garamond or Helvetica ·
-                    12–72px · #RRGGBB
+                    {target ? "Try a new heading, Georgia 48px #195342 or reset." : "Name a page or choose an element in the preview."}
                   </small>
                 ) : (
                   demo && (
@@ -494,12 +520,16 @@ export default function Studio() {
             )}
           </div>
         </section>
-        {session && (!job || ready) ? (
+        {session && ready ? (
           <Preview
             key={job?.id || "example"}
             id={job?.id || "example"}
             pages={job?.pages || session.pages}
             revision={job?.revision || 0}
+            edit={job?.edit}
+            onPage={(page) => {
+              if (page !== activePage) { setPage(page); choose(""); }
+            }}
             onPick={(id) => {
               choose(id);
               setTab("Chat");

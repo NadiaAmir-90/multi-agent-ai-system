@@ -10,8 +10,8 @@ from pydantic import ValidationError
 from generation_fixture import SiteFixture, design_fixture
 from app.schemas.design_schema import PageDesign, GlobalDesignSystem
 from app.utils import usage
-from app.workflows.generation_validation import SCHEMAS
-from app.workflows.website_generation import AGENT_REGISTRY, build_generation_graph
+from app.graphs.generation_graphs.generation_validation import SCHEMAS
+from app.graphs.generation_graphs.website_generation import AGENT_REGISTRY, build_generation_graph
 
 
 class Pages(SiteFixture, unittest.IsolatedAsyncioTestCase):
@@ -147,7 +147,7 @@ class Pages(SiteFixture, unittest.IsolatedAsyncioTestCase):
 
     async def test_real_bindings_and_leaf_contracts(self):
         from app.agents.execution_agents import generation
-        from app.workflows.context_builder import page_contexts
+        from app.graphs.generation_graphs.context_builder import page_contexts
         from app.agents.execution_agents.design import design_agent
         from app.agents.execution_agents.content import content_agent
         from app.agents.execution_agents.image import image_agent

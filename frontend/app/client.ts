@@ -1,5 +1,17 @@
 export type Pages = Record<string, string>;
 export type Session = { mode: "live" | "demo"; pages: Pages };
+export type Edit = {
+  request_id: string;
+  revision: number;
+  outcome: "answer" | "applied" | "unchanged" | "failed" | "pending" | "clarification";
+  targets: string[];
+  evidence: string[];
+  agents: string[];
+  changed_files: string[];
+  retrieval: string;
+  latency_ms: number;
+  page_id?: string;
+};
 export type Brand = {
   brand_name: string;
   tagline: string;
@@ -8,6 +20,7 @@ export type Brand = {
   brand_positioning: string;
 };
 export type Job = {
+  edit?: Edit;
   plan?: {
     agent: string;
     label: string;

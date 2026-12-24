@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from uuid import uuid4
 from pathlib import Path
 from contextlib import ExitStack
 
@@ -46,6 +47,7 @@ def main():
             STUDIO_PAGE_ATTEMPTS="3",
             STUDIO_EXECUTOR="celery",
             STUDIO_QUEUE_TEST="1",
+            STUDIO_EMBEDDING_API_KEY="fixture",
             STUDIO_PHOTOS="offline",
             REDIS_URL=f"redis://127.0.0.1:{redis_port}/0",
             DATABASE_URL=dsn,
@@ -90,9 +92,9 @@ def main():
                 "-m",
                 "celery",
                 "-A",
-                "app.queueing:celery_app",
+                "app.background_tasks.queueing:celery_app",
                 "worker",
-                "--pool=prefork",
+                "--pool=solo" if os.name == "nt" else "--pool=prefork",
                 "--concurrency=1",
                 "--loglevel=INFO",
                 "--include=queue_fixtures",
@@ -100,6 +102,10 @@ def main():
                 "--without-mingle",
             )
 
+        subprocess.run(
+            [sys.executable, "-m", "app.database.initialize"],
+            cwd=temp, env=env, check=True,
+        )
         server, child = api(), worker()
         c = stack.enter_context(
             httpx.Client(
@@ -110,7 +116,8 @@ def main():
         def health():
             for _ in range(25):
                 try:
-                    if c.get("/api/health").is_success:
+                    check = c.get("/api/health")
+                    if check.is_success and check.json()["workers"]:
                         return
                 except httpx.TransportError:
                     pass
@@ -118,6 +125,7 @@ def main():
             raise TimeoutError("Queue unavailable")
 
         health()
+        assert c.get("/api/health").json()["database"]
         c.get("/api/session").raise_for_status()
 
         def step(response, expected):
@@ -193,8 +201,48 @@ def main():
         ).raise_for_status()
         assert initial == c.get(css).text
         assert len(c.get(url + "/versions").json()) == 3
+        payload = dict(
+            message="Set the homepage hero heading to A Taste of Sylhet",
+            revision=6,
+            request_id=str(uuid4()),
+            active_page_id="home",
+        )
+        response = c.post(url + "/edit", json=payload)
+        assert response.status_code == 202, response.text
+        assert c.get("/api/sites/" + j["id"] + "/v/6/index.html").is_success
+        for _ in range(120):
+            status = c.get(url).raise_for_status().json()
+            if status["edit"]["outcome"] != "pending":
+                break
+            time.sleep(0.15)
+        assert status["edit"]["outcome"] == "applied", status["edit"]
+        assert status["revision"] == 7
+        assert (
+            c.post(url + "/edit", json=payload).raise_for_status().json()
+            == status["edit"]
+        )
+        assert len(c.get(url + "/versions").json()) == 4
+        question = c.post(url + "/edit", json=dict(
+            message="Who is our target audience?", request_id=str(uuid4()), revision=7
+        ))
+        assert question.status_code == 202
+        for _ in range(120):
+            status = c.get(url).raise_for_status().json()
+            if status["edit"]["outcome"] != "pending":
+                break
+            time.sleep(.15)
+        answer = status["edit"]
+        assert answer["outcome"] == "answer" and status["revision"] == 7, answer
+        assert "research:audience" in answer["evidence"] and "Gift buyers" in answer["message"]
+        vector = c.get("/api/health").raise_for_status().json()["pgvector"]
+        assert answer["retrieval"] == ("hybrid" if vector else "lexical"), answer
+        print("Queued research question:", answer["retrieval"], flush=True)
+        assert (
+            "A Taste of Sylhet"
+            in c.get("/api/sites/" + j["id"] + "/v/7/index.html").text
+        )
         print(
-            "PASS: Redis, Celery, PostgreSQL, FastAPI, review, revision, restart, approval, failure, selective resume, QA, usage, export, style and rollback",
+            "PASS: Redis, Celery, PostgreSQL, FastAPI, review, revision, restart, approval, failure, selective resume, QA, usage, export, style, rollback and queued idempotent edit",
             flush=True,
         )
 
