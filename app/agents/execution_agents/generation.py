@@ -2,6 +2,7 @@
 
 import json
 from typing import Any, TypeVar
+
 from pydantic import BaseModel
 
 Output = TypeVar("Output", bound=BaseModel)
@@ -95,6 +96,8 @@ async def generate(context, prompt, schema):
 
         pid = page["page_id"]
 
+        print(schema.__name__, pid, flush=True)
+
         specs = {s["section_id"]: s for s in page["sections"]}
 
         data = dict(context, pages=[page])
@@ -125,6 +128,8 @@ async def generate(context, prompt, schema):
                 if isinstance(e, ValidationError):
                     err = e.errors(include_input=False)[0]
                     reason = str(err["loc"]) + " " + err["type"]
+
+                print(pid, reason)
 
                 if attempt:
                     raise
