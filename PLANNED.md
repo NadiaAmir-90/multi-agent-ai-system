@@ -1,6 +1,4 @@
 # Multi-Agent Website Builder Architecture
-
-
 flowchart TD
     Manager["Manager Agent"]
 
