@@ -53,17 +53,11 @@ Demo uses niche templates, including a Shop page for jewelry. Live planning uses
 
 ## Edit a website
 
-Try these prompts on the restaurant example once it is ready.
+Once your website is ready, send one of these prompts in the chat and review the changes in the preview.
 
-| Goal | Prompt or action | Expected behavior |
-| --- | --- | --- |
-| Ask a question | “Which dishes are mentioned on the Menu page?” | See an answer with evidence and keep the same revision. |
-| Edit selected text | Click **Select element**, click the homepage hero heading and send “Set the heading to A Taste of Sylhet” | Check the new heading in the preview. |
-| Adjust styling | Switch to **Phone** and send “Make it 48px and dark green.” | Inspect the selected heading on a narrow screen. |
-| Add a page | “Add a Gallery page using the current brand.” | Open Gallery and check the existing pages. |
-| Replace a photo | “Replace only the Gallery cover image.” | Check the new image and changed files. |
-| Update metadata | “Improve only the Menu page's SEO title and meta description.” | Inspect the Menu metadata. |
-| Undo | “Undo the last edit.” | Restore the preceding checked version as a new revision. |
+- Create an About Us page.
+- Make the website look more luxurious. Use a darker color scheme.
+- Change the homepage hero heading to something more attractive.
 
 ## Live mode and background workers
 
